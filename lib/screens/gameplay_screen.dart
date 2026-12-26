@@ -1,0 +1,634 @@
+import 'dart:math';
+import 'package:material_ui/material_ui.dart';
+import '../data/game_data.dart';
+import '../models/game_models.dart';
+import '../services/game_engine.dart';
+import '../services/platform_service.dart';
+import '../theme/app_theme.dart';
+import '../widgets/backgrounds.dart';
+import '../widgets/beveled_block.dart';
+
+/// Main interactive 8x8 Block Blast gameplay screen matching the reference slate-blue layout.
+class GameplayScreen extends StatefulWidget {
+  final GameEngine engine;
+  final PlayerProgress progress;
+  final GameSettings settings;
+  final VoidCallback onOpenSettings;
+  final ValueChanged<PlacementResult> onPiecePlaced;
+  final VoidCallback onBackFromAdventure;
+
+  const GameplayScreen({
+    super.key,
+    required this.engine,
+    required this.progress,
+    required this.settings,
+    required this.onOpenSettings,
+    required this.onPiecePlaced,
+    required this.onBackFromAdventure,
+  });
+
+  @override
+  State<GameplayScreen> createState() => _GameplayScreenState();
+}
+
+class _GameplayScreenState extends State<GameplayScreen>
+    with SingleTickerProviderStateMixin {
+  final GlobalKey _boardKey = GlobalKey();
+  final Random _random = Random();
+
+  TrayPiece? _draggingPiece;
+  Offset? _dragGlobalPos;
+  PlacementPreview? _preview;
+
+  // Lift piece above the player's finger so placement is clearly visible.
+  static const double _fingerLiftY = 86.0;
+
+  late final AnimationController _fxController;
+  final List<ClearParticle> _particles = [];
+  final List<_ActiveCallout> _callouts = [];
+  int _calloutSeq = 1;
+  double _scorePopScale = 1.0;
+
+  @override
+  void initState() {
+    super.initState();
+    _fxController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 16),
+    )..addListener(_tickEffects);
+  }
+
+  @override
+  void dispose() {
+    _fxController.dispose();
+    super.dispose();
+  }
+
+  void _tickEffects() {
+    if (_particles.isEmpty && _callouts.isEmpty && _scorePopScale <= 1.005) {
+      _fxController.stop();
+      return;
+    }
+    setState(() {
+      // Advance shatter particles
+      for (int i = _particles.length - 1; i >= 0; i--) {
+        final p = _particles[i];
+        p.x += p.vx;
+        p.y += p.vy;
+        p.vy += 0.35; // gentle gravity
+        p.life -= 0.032;
+        if (p.life <= 0) _particles.removeAt(i);
+      }
+      // Advance floating callouts
+      for (int i = _callouts.length - 1; i >= 0; i--) {
+        final c = _callouts[i];
+        c.life -= 0.02;
+        c.offsetY -= 1.05;
+        if (c.life <= 0) _callouts.removeAt(i);
+      }
+      // Decay score pop animation
+      if (_scorePopScale > 1.0) {
+        _scorePopScale = (_scorePopScale - 0.025).clamp(1.0, 1.3);
+      }
+    });
+  }
+
+  void _ensureFxRunning() {
+    if (!_fxController.isAnimating) {
+      _fxController.repeat();
+    }
+  }
+
+  double? _getCellSize() {
+    final renderBox = _boardKey.currentContext?.findRenderObject() as RenderBox?;
+    if (renderBox == null) return null;
+    return (renderBox.size.width - 8) / GameEngine.boardSize; // 4px border padding per side
+  }
+
+  PlacementPreview? _computePreviewForGlobalPos(TrayPiece piece, Offset globalPos) {
+    final renderBox = _boardKey.currentContext?.findRenderObject() as RenderBox?;
+    if (renderBox == null) return null;
+
+    final cellSize = (renderBox.size.width - 8) / GameEngine.boardSize;
+    final boardOrigin = renderBox.localToGlobal(const Offset(4, 4));
+    final liftedCenter = Offset(globalPos.dx, globalPos.dy - _fingerLiftY);
+
+    final piecePixelW = piece.shape.cols * cellSize;
+    final piecePixelH = piece.shape.rows * cellSize;
+
+    final topLeftX = liftedCenter.dx - (piecePixelW / 2) - boardOrigin.dx;
+    final topLeftY = liftedCenter.dy - (piecePixelH / 2) - boardOrigin.dy;
+
+    final col = (topLeftX / cellSize).round();
+    final row = (topLeftY / cellSize).round();
+
+    return widget.engine.computePreview(piece, row, col);
+  }
+
+  void _onDragStart(TrayPiece piece, Offset globalPos) {
+    PlatformService.instance.playSfx('pickup', enabled: widget.settings.soundEnabled);
+    PlatformService.instance.triggerHaptic(enabled: widget.settings.hapticsEnabled);
+    setState(() {
+      _draggingPiece = piece;
+      _dragGlobalPos = globalPos;
+      _preview = _computePreviewForGlobalPos(piece, globalPos);
+    });
+  }
+
+  void _onDragUpdate(Offset globalPos) {
+    final piece = _draggingPiece;
+    if (piece == null) return;
+    setState(() {
+      _dragGlobalPos = globalPos;
+      _preview = _computePreviewForGlobalPos(piece, globalPos);
+    });
+  }
+
+  void _onDragEnd() {
+    final piece = _draggingPiece;
+    final preview = _preview;
+
+    setState(() {
+      _draggingPiece = null;
+      _dragGlobalPos = null;
+      _preview = null;
+    });
+
+    if (piece == null || preview == null || !preview.canPlace) {
+      return;
+    }
+
+    final result = widget.engine.placePiece(
+      piece,
+      preview.row,
+      preview.col,
+      widget.progress.bestScore,
+    );
+
+    if (!result.placed) return;
+
+    // Trigger juicy feedback: particles, floating score/combo text, SFX, haptics
+    _scorePopScale = 1.24;
+    if (result.linesCleared > 0) {
+      _spawnClearParticles(result.clearedCells);
+      final calloutWord = result.newCombo >= 2
+          ? 'Kombo x${result.newCombo}!'
+          : kLineClearCallouts[_random.nextInt(kLineClearCallouts.length)];
+      _callouts.add(
+        _ActiveCallout(
+          id: _calloutSeq++,
+          text: '$calloutWord +${result.pointsEarned}',
+          color: result.newCombo >= 2 ? AppColors.gold : const Color(0xFF7CF0FF),
+        ),
+      );
+      PlatformService.instance.playSfx(
+        result.newCombo >= 2 ? 'combo' : 'clear',
+        enabled: widget.settings.soundEnabled,
+      );
+      PlatformService.instance.triggerHaptic(
+        enabled: widget.settings.hapticsEnabled,
+        heavy: true,
+      );
+    } else {
+      PlatformService.instance.playSfx('place', enabled: widget.settings.soundEnabled);
+      PlatformService.instance.triggerHaptic(enabled: widget.settings.hapticsEnabled);
+    }
+    _ensureFxRunning();
+
+    widget.onPiecePlaced(result);
+  }
+
+  void _spawnClearParticles(List<PresetCell> cells) {
+    final cellSize = _getCellSize() ?? 40.0;
+    for (final cell in cells) {
+      final palette = kBlockColors[cell.colorIndex % kBlockColors.length];
+      final cx = 4 + (cell.col + 0.5) * cellSize;
+      final cy = 4 + (cell.row + 0.5) * cellSize;
+      for (int i = 0; i < 4; i++) {
+        final angle = _random.nextDouble() * pi * 2;
+        final speed = 1.5 + _random.nextDouble() * 4.5;
+        _particles.add(
+          ClearParticle(
+            x: cx,
+            y: cy,
+            vx: cos(angle) * speed,
+            vy: sin(angle) * speed - 2.0,
+            size: 5 + _random.nextDouble() * 6,
+            color: i.isEven ? palette.highlightTop : palette.base,
+          ),
+        );
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isAdventure = widget.engine.mode == GameMode.adventure;
+    final level = widget.engine.currentLevel;
+    final displayBest = max(widget.progress.bestScore, widget.engine.score);
+
+    return SlateBlueBackdrop(
+      child: Stack(
+        children: [
+          SafeArea(
+            child: Column(
+              children: [
+                // Top bar: Crown + Best Score (or Back + Level), Settings gear
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(18, 12, 16, 4),
+                  child: Row(
+                    children: [
+                      if (isAdventure) ...[
+                        GestureDetector(
+                          onTap: widget.onBackFromAdventure,
+                          behavior: HitTestBehavior.opaque,
+                          child: const Padding(
+                            padding: EdgeInsets.only(right: 8),
+                            child: Icon(
+                              Icons.chevron_left_rounded,
+                              color: Colors.white,
+                              size: 32,
+                            ),
+                          ),
+                        ),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                          decoration: BoxDecoration(
+                            color: Colors.black.withValues(alpha: 0.22),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Text(
+                            'Level ${level?.levelNumber ?? 1}',
+                            style: const TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w800,
+                              color: AppColors.gold,
+                            ),
+                          ),
+                        ),
+                      ] else ...[
+                        const Icon(
+                          Icons.workspace_premium_rounded,
+                          color: AppColors.gold,
+                          size: 32,
+                        ),
+                        const SizedBox(width: 6),
+                        Text(
+                          '$displayBest',
+                          style: const TextStyle(
+                            fontSize: 22,
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.gold,
+                          ),
+                        ),
+                      ],
+                      const Spacer(),
+                      // Settings gear button
+                      GestureDetector(
+                        onTap: widget.onOpenSettings,
+                        behavior: HitTestBehavior.opaque,
+                        child: const Padding(
+                          padding: EdgeInsets.all(6),
+                          child: Icon(
+                            Icons.settings_rounded,
+                            color: Color(0xFFD5E2FF),
+                            size: 30,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+
+                // Centered large score display
+                const SizedBox(height: 6),
+                Transform.scale(
+                  scale: _scorePopScale,
+                  child: Text(
+                    '${widget.engine.score}',
+                    style: const TextStyle(
+                      fontSize: 52,
+                      fontWeight: FontWeight.w800,
+                      color: Colors.white,
+                      height: 1.0,
+                      shadows: [
+                        Shadow(
+                          color: Color(0x44000000),
+                          blurRadius: 8,
+                          offset: Offset(0, 3),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+
+                // Adventure mode target progress bar
+                if (isAdventure && level != null) ...[
+                  const SizedBox(height: 8),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 28),
+                    child: Column(
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text(
+                              'Target: ${widget.engine.score}/${level.targetScore}',
+                              style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                                color: Colors.white,
+                              ),
+                            ),
+                            Text(
+                              'Baris: ${widget.engine.linesClearedInRun}/${level.targetLines}',
+                              style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.gold,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 4),
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(5),
+                          child: LinearProgressIndicator(
+                            value: max(
+                              (widget.engine.score / level.targetScore).clamp(0.0, 1.0),
+                              (widget.engine.linesClearedInRun / level.targetLines)
+                                  .clamp(0.0, 1.0),
+                            ),
+                            minHeight: 7,
+                            backgroundColor: AppColors.boardBg,
+                            valueColor: const AlwaysStoppedAnimation<Color>(
+                              AppColors.greenBtn,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ] else ...[
+                  const SizedBox(height: 14),
+                ],
+
+                // 8x8 Game Board centered cleanly
+                Expanded(
+                  flex: 6,
+                  child: Center(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                      child: AspectRatio(
+                        aspectRatio: 1.0,
+                        child: Container(
+                          key: _boardKey,
+                          padding: const EdgeInsets.all(4),
+                          decoration: BoxDecoration(
+                            color: AppColors.boardBg,
+                            borderRadius: BorderRadius.circular(6),
+                            border: Border.all(
+                              color: AppColors.boardBorder,
+                              width: 2.5,
+                            ),
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.black.withValues(alpha: 0.35),
+                                blurRadius: 12,
+                                offset: const Offset(0, 6),
+                              ),
+                            ],
+                          ),
+                          child: Stack(
+                            clipBehavior: Clip.none,
+                            children: [
+                              CustomPaint(
+                                size: Size.infinite,
+                                painter: _BoardPainter(
+                                  board: widget.engine.board,
+                                  draggingPiece: _draggingPiece,
+                                  preview: _preview,
+                                  particles: _particles,
+                                ),
+                              ),
+                              // Floating combo & score callouts
+                              ..._callouts.map(
+                                (c) => Positioned.fill(
+                                  child: IgnorePointer(
+                                    child: Align(
+                                      alignment: Alignment(0, -0.15 + (c.offsetY / 180)),
+                                      child: Opacity(
+                                        opacity: c.life.clamp(0.0, 1.0),
+                                        child: Text(
+                                          c.text,
+                                          style: TextStyle(
+                                            fontSize: 28,
+                                            fontWeight: FontWeight.w900,
+                                            color: c.color,
+                                            shadows: const [
+                                              Shadow(
+                                                color: Colors.black87,
+                                                blurRadius: 8,
+                                                offset: Offset(0, 3),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+
+                // Bottom 3-slot piece tray
+                Expanded(
+                  flex: 2,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(14, 4, 14, 18),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                      children: widget.engine.tray.map((piece) {
+                        final isDraggingThis =
+                            _draggingPiece?.instanceId == piece.instanceId;
+                        final canFit = !piece.used &&
+                            widget.engine.canShapeFitAnywhere(piece.shape);
+
+                        return Expanded(
+                          child: GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onPanStart: piece.used
+                                ? null
+                                : (details) =>
+                                    _onDragStart(piece, details.globalPosition),
+                            onPanUpdate: piece.used
+                                ? null
+                                : (details) => _onDragUpdate(details.globalPosition),
+                            onPanEnd: piece.used ? null : (_) => _onDragEnd(),
+                            onPanCancel: piece.used ? null : () => _onDragEnd(),
+                            child: Center(
+                              child: (piece.used || isDraggingThis)
+                                  ? const SizedBox.shrink()
+                                  : Opacity(
+                                      opacity: canFit ? 1.0 : 0.42,
+                                      child: PolyominoPreview(
+                                        shape: piece.shape,
+                                        colorIndex: piece.colorIndex,
+                                        cellSize: _trayCellSize(piece.shape),
+                                      ),
+                                    ),
+                            ),
+                          ),
+                        );
+                      }).toList(),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+
+          // Full-size lifted piece following the player's finger during drag
+          if (_draggingPiece != null && _dragGlobalPos != null)
+            _buildFloatingDraggedPiece(),
+        ],
+      ),
+    );
+  }
+
+  double _trayCellSize(BlockShape shape) {
+    final maxDim = max(shape.rows, shape.cols);
+    if (maxDim >= 5) return 15.0;
+    if (maxDim == 4) return 17.5;
+    if (maxDim == 3) return 20.5;
+    return 23.0;
+  }
+
+  Widget _buildFloatingDraggedPiece() {
+    final piece = _draggingPiece!;
+    final globalPos = _dragGlobalPos!;
+    final cellSize = _getCellSize() ?? 42.0;
+    final pieceW = piece.shape.cols * cellSize;
+    final pieceH = piece.shape.rows * cellSize;
+
+    final stackBox = context.findRenderObject() as RenderBox?;
+    final localPos = stackBox?.globalToLocal(globalPos) ?? globalPos;
+
+    return Positioned(
+      left: localPos.dx - (pieceW / 2),
+      top: localPos.dy - _fingerLiftY - (pieceH / 2),
+      child: IgnorePointer(
+        child: PolyominoPreview(
+          shape: piece.shape,
+          colorIndex: piece.colorIndex,
+          cellSize: cellSize,
+          opacity: 0.96,
+        ),
+      ),
+    );
+  }
+}
+
+class _ActiveCallout {
+  final int id;
+  final String text;
+  final Color color;
+  double life = 1.0;
+  double offsetY = 0.0;
+
+  _ActiveCallout({
+    required this.id,
+    required this.text,
+    required this.color,
+  });
+}
+
+class _BoardPainter extends CustomPainter {
+  final List<List<int?>> board;
+  final TrayPiece? draggingPiece;
+  final PlacementPreview? preview;
+  final List<ClearParticle> particles;
+
+  const _BoardPainter({
+    required this.board,
+    required this.draggingPiece,
+    required this.preview,
+    required this.particles,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final cellSize = size.width / GameEngine.boardSize;
+
+    // 1. Subtle recessed inner grid lines
+    final gridPaint = Paint()
+      ..color = AppColors.boardInnerGrid
+      ..strokeWidth = 0.9;
+    for (int i = 0; i <= GameEngine.boardSize; i++) {
+      final pos = i * cellSize;
+      canvas.drawLine(Offset(pos, 0), Offset(pos, size.height), gridPaint);
+      canvas.drawLine(Offset(0, pos), Offset(size.width, pos), gridPaint);
+    }
+
+    // 2. Highlight rows/cols that will clear if dropped here
+    final previewRows = preview?.previewClearRows ?? const <int>{};
+    final previewCols = preview?.previewClearCols ?? const <int>{};
+
+    // 3. Draw occupied board tiles
+    for (int r = 0; r < GameEngine.boardSize; r++) {
+      for (int c = 0; c < GameEngine.boardSize; c++) {
+        final colorIdx = board[r][c];
+        if (colorIdx == null) continue;
+        final willClear = previewRows.contains(r) || previewCols.contains(c);
+        final rect = Rect.fromLTWH(c * cellSize, r * cellSize, cellSize, cellSize);
+        final palette = (willClear && draggingPiece != null)
+            ? kBlockColors[draggingPiece!.colorIndex % kBlockColors.length]
+            : kBlockColors[colorIdx % kBlockColors.length];
+        paintBeveledBlock(
+          canvas,
+          rect,
+          palette,
+          highlightGlow: willClear,
+        );
+      }
+    }
+
+    // 4. Draw translucent ghost placement preview
+    if (draggingPiece != null && preview != null && preview!.canPlace) {
+      final palette = kBlockColors[draggingPiece!.colorIndex % kBlockColors.length];
+      final shape = draggingPiece!.shape;
+      for (int r = 0; r < shape.rows; r++) {
+        for (int c = 0; c < shape.cols; c++) {
+          if (shape.matrix[r][c] == 1) {
+            final rect = Rect.fromLTWH(
+              (preview!.col + c) * cellSize,
+              (preview!.row + r) * cellSize,
+              cellSize,
+              cellSize,
+            );
+            paintBeveledBlock(canvas, rect, palette, opacity: 0.45);
+          }
+        }
+      }
+    }
+
+    // 5. Draw shatter clear particles on top
+    for (final p in particles) {
+      final paint = Paint()
+        ..color = p.color.withValues(alpha: p.life.clamp(0.0, 1.0));
+      canvas.drawRect(
+        Rect.fromCenter(center: Offset(p.x, p.y), width: p.size, height: p.size),
+        paint,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _BoardPainter oldDelegate) => true;
+}

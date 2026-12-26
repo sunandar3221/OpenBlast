@@ -1,0 +1,357 @@
+import 'dart:math';
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+import 'data/game_data.dart';
+import 'models/game_models.dart';
+import 'screens/adventure_screen.dart';
+import 'screens/game_over_screen.dart';
+import 'screens/gameplay_screen.dart';
+import 'screens/home_screen.dart';
+import 'screens/loading_screen.dart';
+import 'services/game_engine.dart';
+import 'services/platform_service.dart';
+import 'widgets/dialogs.dart';
+
+void main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await SystemChrome.setPreferredOrientations([
+    DeviceOrientation.portraitUp,
+  ]);
+  SystemChrome.setSystemUIOverlayStyle(
+    const SystemUiOverlayStyle(
+      statusBarColor: Colors.transparent,
+      statusBarIconBrightness: Brightness.light,
+    ),
+  );
+  runApp(const OpenBlastApp());
+}
+
+class OpenBlastApp extends StatelessWidget {
+  const OpenBlastApp({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      title: 'OpenBlast',
+      debugShowCheckedModeBanner: false,
+      theme: ThemeData(
+        brightness: Brightness.dark,
+        fontFamily: 'sans-serif',
+        useMaterial3: true,
+      ),
+      home: const OpenBlastShell(),
+    );
+  }
+}
+
+class OpenBlastShell extends StatefulWidget {
+  const OpenBlastShell({super.key});
+
+  @override
+  State<OpenBlastShell> createState() => _OpenBlastShellState();
+}
+
+class _OpenBlastShellState extends State<OpenBlastShell> {
+  final GameEngine _engine = GameEngine();
+  AppRoute _route = AppRoute.home;
+  PlayerProgress _progress = const PlayerProgress();
+  GameSettings _settings = const GameSettings();
+  bool _loaded = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _initData();
+  }
+
+  Future<void> _initData() async {
+    final splashDelay = Future<void>.delayed(const Duration(milliseconds: 1800));
+    final progressFuture = PlatformService.instance.loadProgress();
+    final settingsFuture = PlatformService.instance.loadSettings();
+
+    final progress = await progressFuture;
+    final settings = await settingsFuture;
+    final updatedProgress = _updateDailyStreak(progress);
+    PlatformService.instance.setBgmEnabled(settings.bgmEnabled);
+    if (updatedProgress.lastPlayDate != progress.lastPlayDate) {
+      await PlatformService.instance.saveProgress(updatedProgress);
+    }
+
+    await splashDelay;
+    if (!mounted) return;
+    setState(() {
+      _progress = updatedProgress;
+      _settings = settings;
+      _loaded = true;
+    });
+  }
+
+  PlayerProgress _updateDailyStreak(PlayerProgress current) {
+    final now = DateTime.now();
+    final todayKey =
+        '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+    if (current.lastPlayDate == todayKey) return current;
+
+    final yesterday = now.subtract(const Duration(days: 1));
+    final yesterdayKey =
+        '${yesterday.year}-${yesterday.month.toString().padLeft(2, '0')}-${yesterday.day.toString().padLeft(2, '0')}';
+
+    final newStreak =
+        current.lastPlayDate == yesterdayKey ? current.dailyStreak + 1 : 1;
+    return current.copyWith(dailyStreak: newStreak, lastPlayDate: todayKey);
+  }
+
+  void _clickSfx() {
+    PlatformService.instance.playSfx('click', enabled: _settings.soundEnabled);
+    PlatformService.instance.triggerHaptic(enabled: _settings.hapticsEnabled);
+  }
+
+  void _handleBackNavigation() {
+    if (!_loaded) return;
+    _clickSfx();
+    switch (_route) {
+      case AppRoute.adventure:
+      case AppRoute.gameOver:
+        setState(() => _route = AppRoute.home);
+        break;
+      case AppRoute.playing:
+        setState(() {
+          _route = _engine.mode == GameMode.adventure
+              ? AppRoute.adventure
+              : AppRoute.home;
+        });
+        break;
+      case AppRoute.levelComplete:
+        setState(() => _route = AppRoute.adventure);
+        break;
+      case AppRoute.home:
+        break;
+    }
+  }
+
+  void _updateSettings(GameSettings next) {
+    setState(() => _settings = next);
+    PlatformService.instance.saveSettings(next);
+    PlatformService.instance.setBgmEnabled(next.bgmEnabled);
+  }
+
+  void _openSettingsDialog({bool inGameplay = false}) {
+    _clickSfx();
+    showDialog<void>(
+      context: context,
+      barrierColor: Colors.black.withValues(alpha: 0.62),
+      builder: (ctx) => SettingsDialog(
+        settings: _settings,
+        onSettingsChanged: _updateSettings,
+        inGameplay: inGameplay,
+        onOpenAchievements: _openAchievementsDialog,
+        onOpenMoreSettings: _openMoreSettingsDialog,
+        onRestart: inGameplay ? _restartCurrentMode : null,
+        onGoHome: inGameplay ? () => setState(() => _route = AppRoute.home) : null,
+      ),
+    );
+  }
+
+  void _openAchievementsDialog() {
+    showDialog<void>(
+      context: context,
+      barrierColor: Colors.black.withValues(alpha: 0.62),
+      builder: (ctx) => AchievementsDialog(progress: _progress),
+    );
+  }
+
+  void _openMoreSettingsDialog() {
+    showDialog<void>(
+      context: context,
+      barrierColor: Colors.black.withValues(alpha: 0.62),
+      builder: (ctx) => MoreSettingsDialog(
+        settings: _settings,
+        onSettingsChanged: _updateSettings,
+        onResetProgress: () async {
+          await PlatformService.instance.resetAllData();
+          if (!mounted) return;
+          setState(() {
+            _progress = _updateDailyStreak(const PlayerProgress());
+            _route = AppRoute.home;
+          });
+          await PlatformService.instance.saveProgress(_progress);
+        },
+      ),
+    );
+  }
+
+  void _handleHomeAction(HomeActionType action) {
+    _clickSfx();
+    switch (action) {
+      case HomeActionType.adventure:
+        setState(() => _route = AppRoute.adventure);
+        break;
+      case HomeActionType.classic:
+        _engine.resetClassic();
+        setState(() => _route = AppRoute.playing);
+        break;
+      case HomeActionType.achievements:
+        _openAchievementsDialog();
+        break;
+    }
+  }
+
+  void _startAdventureLevel(LevelConfig level) {
+    _clickSfx();
+    _engine.startAdventureLevel(level);
+    setState(() => _route = AppRoute.playing);
+  }
+
+  void _restartCurrentMode() {
+    _clickSfx();
+    if (_engine.mode == GameMode.adventure && _engine.currentLevel != null) {
+      _engine.startAdventureLevel(_engine.currentLevel!);
+    } else {
+      _engine.resetClassic();
+    }
+    setState(() => _route = AppRoute.playing);
+  }
+
+  void _handlePiecePlaced(PlacementResult result) {
+    final newBest = max(_progress.bestScore, _engine.score);
+    var updated = _progress.copyWith(
+      bestScore: newBest,
+      totalLinesCleared: _progress.totalLinesCleared + result.linesCleared,
+      maxCombo: max(_progress.maxCombo, result.newCombo),
+    );
+
+    if (result.isLevelComplete && _engine.currentLevel != null) {
+      final lvl = _engine.currentLevel!.levelNumber;
+      final completed = {...updated.completedLevels, lvl};
+      final nextUnlocked = min(
+        kAdventureLevels.length,
+        max(updated.unlockedLevel, lvl + 1),
+      );
+      updated = updated.copyWith(
+        completedLevels: completed,
+        unlockedLevel: nextUnlocked,
+        gamesPlayed: updated.gamesPlayed + 1,
+      );
+      PlatformService.instance.playSfx('win', enabled: _settings.soundEnabled);
+      setState(() {
+        _progress = updated;
+        _route = AppRoute.levelComplete;
+      });
+      PlatformService.instance.saveProgress(updated);
+      return;
+    }
+
+    if (result.isGameOver) {
+      updated = updated.copyWith(gamesPlayed: updated.gamesPlayed + 1);
+      PlatformService.instance.playSfx('gameover', enabled: _settings.soundEnabled);
+      setState(() {
+        _progress = updated;
+        _route = AppRoute.gameOver;
+      });
+      PlatformService.instance.saveProgress(updated);
+      return;
+    }
+
+    setState(() => _progress = updated);
+    PlatformService.instance.saveProgress(updated);
+  }
+
+  void _handleResultPrimaryAction() {
+    _clickSfx();
+    if (_route == AppRoute.levelComplete && _engine.currentLevel != null) {
+      final nextIdx = _engine.currentLevel!.levelNumber;
+      if (nextIdx < kAdventureLevels.length) {
+        _startAdventureLevel(kAdventureLevels[nextIdx]);
+        return;
+      }
+      setState(() => _route = AppRoute.adventure);
+      return;
+    }
+    _restartCurrentMode();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final canPopApp = _loaded && _route == AppRoute.home;
+
+    return PopScope(
+      canPop: canPopApp,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) {
+          _handleBackNavigation();
+        }
+      },
+      child: Scaffold(
+        body: AnimatedSwitcher(
+          duration: const Duration(milliseconds: 260),
+          child: !_loaded
+              ? const KeyedSubtree(
+                  key: ValueKey('loading'),
+                  child: LoadingScreen(),
+                )
+              : KeyedSubtree(
+                  key: ValueKey(_route),
+                  child: _buildCurrentView(),
+                ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCurrentView() {
+    switch (_route) {
+      case AppRoute.home:
+        return HomeScreen(
+          progress: _progress,
+          onOpenSettings: () => _openSettingsDialog(inGameplay: false),
+          onSelectAction: _handleHomeAction,
+        );
+      case AppRoute.adventure:
+        return AdventureScreen(
+          progress: _progress,
+          onBack: () {
+            _clickSfx();
+            setState(() => _route = AppRoute.home);
+          },
+          onStartLevel: _startAdventureLevel,
+        );
+      case AppRoute.playing:
+        return GameplayScreen(
+          engine: _engine,
+          progress: _progress,
+          settings: _settings,
+          onOpenSettings: () => _openSettingsDialog(inGameplay: true),
+          onPiecePlaced: _handlePiecePlaced,
+          onBackFromAdventure: () {
+            _clickSfx();
+            setState(() => _route = AppRoute.adventure);
+          },
+        );
+      case AppRoute.gameOver:
+        return ResultScreen(
+          isLevelComplete: false,
+          score: _engine.score,
+          bestScore: _progress.bestScore,
+          isNewBest: _engine.achievedNewBestThisRun,
+          onPrimaryAction: _handleResultPrimaryAction,
+          onGoHome: () {
+            _clickSfx();
+            setState(() => _route = AppRoute.home);
+          },
+        );
+      case AppRoute.levelComplete:
+        return ResultScreen(
+          isLevelComplete: true,
+          levelNumber: _engine.currentLevel?.levelNumber,
+          score: _engine.score,
+          bestScore: _progress.bestScore,
+          isNewBest: _engine.achievedNewBestThisRun,
+          onPrimaryAction: _handleResultPrimaryAction,
+          onGoHome: () {
+            _clickSfx();
+            setState(() => _route = AppRoute.home);
+          },
+        );
+    }
+  }
+}
