@@ -243,11 +243,15 @@ class _SettingsDialogState extends State<SettingsDialog> {
               if (!opened) {
                 await Clipboard.setData(const ClipboardData(text: kGitHubRepoUrl));
                 if (!context.mounted) return;
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('Tautan GitHub disalin: github.com/sunandar3221/OpenBlast'),
-                  ),
-                );
+                ScaffoldMessenger.of(context)
+                  ..clearSnackBars()
+                  ..showSnackBar(
+                    const SnackBar(
+                      behavior: SnackBarBehavior.floating,
+                      duration: Duration(milliseconds: 2200),
+                      content: Text('Tautan GitHub disalin: github.com/sunandar3221/OpenBlast'),
+                    ),
+                  );
               }
             },
             child: const Row(

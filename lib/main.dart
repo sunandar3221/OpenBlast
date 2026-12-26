@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -61,6 +62,8 @@ class _OpenBlastShellState extends State<OpenBlastShell>
   GameSettings _settings = const GameSettings();
   int _lastResultDiamondsEarned = 0;
   bool _loaded = false;
+  String? _toastMessage;
+  Timer? _toastTimer;
 
   @override
   void initState() {
@@ -71,6 +74,7 @@ class _OpenBlastShellState extends State<OpenBlastShell>
 
   @override
   void dispose() {
+    _toastTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -165,9 +169,19 @@ class _OpenBlastShellState extends State<OpenBlastShell>
 
   void _showMessage(String message) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message)),
-    );
+    _toastTimer?.cancel();
+    setState(() => _toastMessage = message);
+    _toastTimer = Timer(const Duration(milliseconds: 2400), () {
+      if (!mounted) return;
+      setState(() => _toastMessage = null);
+    });
+  }
+
+  void _dismissToast() {
+    _toastTimer?.cancel();
+    if (_toastMessage != null && mounted) {
+      setState(() => _toastMessage = null);
+    }
   }
 
   void _handleBackNavigation() {
@@ -549,17 +563,81 @@ class _OpenBlastShellState extends State<OpenBlastShell>
         }
       },
       child: Scaffold(
-        body: AnimatedSwitcher(
-          duration: const Duration(milliseconds: 260),
-          child: !_loaded
-              ? const KeyedSubtree(
-                  key: ValueKey('loading'),
-                  child: LoadingScreen(),
-                )
-              : KeyedSubtree(
-                  key: ValueKey(_route),
-                  child: _buildCurrentView(),
+        body: Stack(
+          children: [
+            AnimatedSwitcher(
+              duration: const Duration(milliseconds: 260),
+              child: !_loaded
+                  ? const KeyedSubtree(
+                      key: ValueKey('loading'),
+                      child: LoadingScreen(),
+                    )
+                  : KeyedSubtree(
+                      key: ValueKey(_route),
+                      child: _buildCurrentView(),
+                    ),
+            ),
+            if (_toastMessage != null)
+              Positioned(
+                left: 18,
+                right: 18,
+                bottom: 24,
+                child: SafeArea(
+                  top: false,
+                  child: GestureDetector(
+                    onTap: _dismissToast,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 12,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xEE10244E),
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(
+                          color: const Color(0xFF63E6FF).withValues(alpha: 0.75),
+                          width: 1.4,
+                        ),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withValues(alpha: 0.38),
+                            blurRadius: 12,
+                            offset: const Offset(0, 4),
+                          ),
+                        ],
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(
+                            Icons.info_outline_rounded,
+                            color: Color(0xFF63E6FF),
+                            size: 20,
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              _toastMessage!,
+                              style: const TextStyle(
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w700,
+                                color: Colors.white,
+                                height: 1.25,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          const Icon(
+                            Icons.close_rounded,
+                            color: Colors.white60,
+                            size: 18,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
                 ),
+              ),
+          ],
         ),
       ),
     );
