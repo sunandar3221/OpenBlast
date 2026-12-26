@@ -1,8 +1,9 @@
+import 'dart:convert';
 import 'package:flutter/services.dart';
 import '../models/game_models.dart';
 
-/// Bridges Dart to native Android SharedPreferences and lightweight synthesized AudioTrack SFX/BGM.
-/// Zero external pub plugins required, keeping release builds clean and fast.
+/// Bridges Dart to native Android SharedPreferences, synthesized AudioTrack SFX/BGM,
+/// and external URL opening. Zero extra pub plugins required.
 class PlatformService {
   PlatformService._();
   static final PlatformService instance = PlatformService._();
@@ -51,6 +52,37 @@ class PlatformService {
     }
   }
 
+  Future<void> saveGameSession(String key, Map<String, dynamic> data) async {
+    try {
+      await _channel.invokeMethod('saveGameSession', {
+        'key': key,
+        'json': jsonEncode(data),
+      });
+    } catch (_) {}
+  }
+
+  Future<Map<String, dynamic>?> loadGameSession(String key) async {
+    try {
+      final jsonStr = await _channel.invokeMethod<String>('loadGameSession', {
+        'key': key,
+      });
+      if (jsonStr == null || jsonStr.isEmpty) return null;
+      final decoded = jsonDecode(jsonStr);
+      if (decoded is Map<String, dynamic>) return decoded;
+      return null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> clearGameSession(String key) async {
+    try {
+      await _channel.invokeMethod('clearGameSession', {
+        'key': key,
+      });
+    } catch (_) {}
+  }
+
   Future<GameSettings> loadSettings() async {
     try {
       final raw = await _channel.invokeMapMethod<String, dynamic>('loadSettings');
@@ -79,6 +111,15 @@ class PlatformService {
     try {
       await _channel.invokeMethod('resetAllData');
     } catch (_) {}
+  }
+
+  Future<bool> openUrl(String url) async {
+    try {
+      final ok = await _channel.invokeMethod<bool>('openUrl', {'url': url});
+      return ok ?? false;
+    } catch (_) {
+      return false;
+    }
   }
 
   void playSfx(String type, {required bool enabled}) {

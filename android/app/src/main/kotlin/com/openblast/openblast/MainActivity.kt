@@ -1,9 +1,11 @@
 package com.openblast.openblast
 
 import android.content.Context
+import android.content.Intent
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
+import android.net.Uri
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -77,8 +79,49 @@ class MainActivity : FlutterActivity() {
                     }
 
                     "resetAllData" -> {
-                        prefs.edit().clear().apply()
+                        prefs.edit().clear().commit()
                         result.success(null)
+                    }
+
+                    "saveGameSession" -> {
+                        val key = call.argument<String>("key") ?: ""
+                        val json = call.argument<String>("json") ?: ""
+                        if (key.isNotEmpty()) {
+                            prefs.edit().putString("session_$key", json).commit()
+                        }
+                        result.success(null)
+                    }
+
+                    "loadGameSession" -> {
+                        val key = call.argument<String>("key") ?: ""
+                        val json = if (key.isNotEmpty()) prefs.getString("session_$key", null) else null
+                        result.success(json)
+                    }
+
+                    "clearGameSession" -> {
+                        val key = call.argument<String>("key") ?: ""
+                        if (key.isNotEmpty()) {
+                            prefs.edit().remove("session_$key").commit()
+                        }
+                        result.success(null)
+                    }
+
+                    "openUrl" -> {
+                        val url = call.argument<String>("url") ?: ""
+                        val opened = try {
+                            if (url.startsWith("https://") || url.startsWith("http://")) {
+                                val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                }
+                                startActivity(intent)
+                                true
+                            } else {
+                                false
+                            }
+                        } catch (_: Throwable) {
+                            false
+                        }
+                        result.success(opened)
                     }
 
                     "playSfx" -> {

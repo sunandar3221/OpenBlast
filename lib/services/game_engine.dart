@@ -339,4 +339,102 @@ class GameEngine {
 
     tray = newTray;
   }
+
+  /// Returns true if the current run has any blocks on the board or points earned.
+  bool get hasActiveProgress {
+    if (score > 0 || linesClearedInRun > 0) return true;
+    for (final row in board) {
+      for (final cell in row) {
+        if (cell != null) return true;
+      }
+    }
+    return false;
+  }
+
+  /// Serializes the active board, tray, and counters to a JSON-safe map.
+  Map<String, dynamic> toSessionJson() {
+    return {
+      'mode': mode.name,
+      'levelNumber': currentLevel?.levelNumber,
+      'score': score,
+      'linesClearedInRun': linesClearedInRun,
+      'combo': combo,
+      'movesWithoutClear': movesWithoutClear,
+      'achievedNewBestThisRun': achievedNewBestThisRun,
+      'board': board.map((row) => row.toList()).toList(),
+      'tray': tray
+          .map(
+            (piece) => {
+              'shapeId': piece.shape.id,
+              'colorIndex': piece.colorIndex,
+              'used': piece.used,
+            },
+          )
+          .toList(),
+    };
+  }
+
+  /// Restores a previously saved session. Returns false if data is invalid or corrupted.
+  bool restoreFromJson(
+    Map<String, dynamic> data, {
+    required GameMode expectedMode,
+    LevelConfig? level,
+  }) {
+    try {
+      final rawBoard = data['board'] as List<dynamic>?;
+      final rawTray = data['tray'] as List<dynamic>?;
+      if (rawBoard == null || rawBoard.length != boardSize || rawTray == null || rawTray.length != 3) {
+        return false;
+      }
+
+      final restoredBoard = <List<int?>>[];
+      for (final rowObj in rawBoard) {
+        final rowList = rowObj as List<dynamic>;
+        if (rowList.length != boardSize) return false;
+        restoredBoard.add(
+          rowList.map((cell) => cell is num ? cell.toInt() : null).toList(),
+        );
+      }
+
+      final restoredTray = <TrayPiece>[];
+      for (final pieceObj in rawTray) {
+        final map = pieceObj as Map<String, dynamic>;
+        final shapeId = map['shapeId'] as String?;
+        final shape = kBlockShapes.firstWhere(
+          (s) => s.id == shapeId,
+          orElse: () => kBlockShapes.first,
+        );
+        restoredTray.add(
+          TrayPiece(
+            instanceId: _nextInstanceId++,
+            shape: shape,
+            colorIndex: (map['colorIndex'] as num?)?.toInt() ?? 0,
+            used: (map['used'] as bool?) ?? false,
+          ),
+        );
+      }
+
+      // Guard against restoring an already-dead tray
+      final remaining = restoredTray.where((t) => !t.used).toList();
+      if (remaining.isEmpty) return false;
+
+      mode = expectedMode;
+      currentLevel = level;
+      board = restoredBoard;
+      tray = restoredTray;
+      score = (data['score'] as num?)?.toInt() ?? 0;
+      linesClearedInRun = (data['linesClearedInRun'] as num?)?.toInt() ?? 0;
+      combo = (data['combo'] as num?)?.toInt() ?? 0;
+      movesWithoutClear = (data['movesWithoutClear'] as num?)?.toInt() ?? 0;
+      achievedNewBestThisRun = (data['achievedNewBestThisRun'] as bool?) ?? false;
+
+      // Ensure at least one remaining piece fits
+      if (remaining.every((t) => !canShapeFitAnywhere(t.shape))) {
+        return false;
+      }
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
 }

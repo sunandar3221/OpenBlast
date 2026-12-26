@@ -1,8 +1,12 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import '../data/game_data.dart';
 import '../models/game_models.dart';
+import '../services/platform_service.dart';
 import '../theme/app_theme.dart';
 import 'glossy_button.dart';
+
+const String kGitHubRepoUrl = 'https://github.com/sunandar3221/OpenBlast';
 
 /// Shared terracotta/wood-framed modal dialog container matching the reference Settings style.
 class TerracottaModal extends StatelessWidget {
@@ -219,6 +223,42 @@ class _SettingsDialogState extends State<SettingsDialog> {
                   'Opsi Lainnya',
                   style: TextStyle(
                     fontSize: 19,
+                    fontWeight: FontWeight.w800,
+                    color: Colors.white,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+          // GitHub repository link button
+          GlossyButton(
+            baseColor: const Color(0xFF2D333B),
+            bevelColor: const Color(0xFF1B1F24),
+            height: 46,
+            borderRadius: 12,
+            onPressed: () async {
+              final opened = await PlatformService.instance.openUrl(kGitHubRepoUrl);
+              if (!context.mounted) return;
+              if (!opened) {
+                await Clipboard.setData(const ClipboardData(text: kGitHubRepoUrl));
+                if (!context.mounted) return;
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('Tautan GitHub disalin: github.com/sunandar3221/OpenBlast'),
+                  ),
+                );
+              }
+            },
+            child: const Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(Icons.code_rounded, color: Colors.white, size: 21),
+                SizedBox(width: 8),
+                Text(
+                  'Repo GitHub',
+                  style: TextStyle(
+                    fontSize: 16.5,
                     fontWeight: FontWeight.w800,
                     color: Colors.white,
                   ),

@@ -10,7 +10,7 @@ Game puzzle blok 8×8 bergaya kasual untuk Android yang dibangun dengan **Flutte
 
 File **APK release** (sudah ditandatangani dengan *release keystore*, bukan versi debug) tersedia di **Google Drive**:
 
-- **Link Download APK:** [Unduh OpenBlast Release APK di Google Drive](https://drive.google.com/file/d/14KtcorlLHP21LbyXI9L5WY3KgHlRzrdP/view?usp=drivesdk)
+- **Link Download APK (`arm64-v8a`, ~15,5 MB):** [Unduh OpenBlast Release APK di Google Drive](https://drive.google.com/file/d/14KtcorlLHP21LbyXI9L5WY3KgHlRzrdP/view?usp=drivesdk)
 
 Cara memasang:
 1. Buka tautan Google Drive di atas lalu unduh file `OpenBlast-v1.0.0-release.apk`.
@@ -23,10 +23,11 @@ Cara memasang:
 
 - **Mode Klasik:** Bermain tanpa batas untuk mengejar skor tertinggi dan kombo beruntun.
 - **Mode Petualangan (96 Level):** Peta level berbentuk menara/piramida dengan target skor dan baris yang berbeda di tiap level.
+- **Simpan & Lanjutkan Otomatis:** Progres papan 8×8, potongan di tray, skor, dan kombo di mode **Klasik** maupun **Petualangan** otomatis tersimpan (`SharedPreferences` dengan `commit()`) setiap kali menaruh balok, menekan *back*, keluar ke menu, atau saat aplikasi ditutup paksa—selama belum kalah atau menamatkan level.
 - **Drag & Drop Halus:** Potongan balok terangkat di atas jari lengkap dengan *ghost preview* dan sorotan baris/kolom yang akan terhapus.
 - **Navigasi Gestur Android (Back):** Mendukung tombol kembali dan gestur *swipe back* Android (`PopScope` & `enableOnBackInvokedCallback`).
-- **Layar Loading:** Menampilkan identitas **OpenBlast**, indikator loading berputar, dan kredit **Developer Sunandar3221**.
-- **Pengaturan, Audio & Pencapaian:** Sakelar suara/musik sintetis native (`AudioTrack`), getaran haptik, 8 medali pencapaian, dan penyimpanan progres lokal (`SharedPreferences`).
+- **Layar Loading:** Menampilkan identitas **OpenBlast**, indikator loading berputar, dan kredit **Developer Sunandar3221** (±4,8 detik).
+- **Pengaturan, Audio, Pencapaian & Repo GitHub:** Sakelar suara/musik sintetis native (`AudioTrack`), getaran haptik, tombol tautan langsung **Repo GitHub**, 8 medali pencapaian, dan penyimpanan progres lokal.
 
 ---
 

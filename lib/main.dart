@@ -51,7 +51,8 @@ class OpenBlastShell extends StatefulWidget {
   State<OpenBlastShell> createState() => _OpenBlastShellState();
 }
 
-class _OpenBlastShellState extends State<OpenBlastShell> {
+class _OpenBlastShellState extends State<OpenBlastShell>
+    with WidgetsBindingObserver {
   final GameEngine _engine = GameEngine();
   AppRoute _route = AppRoute.home;
   PlayerProgress _progress = const PlayerProgress();
@@ -61,11 +62,46 @@ class _OpenBlastShellState extends State<OpenBlastShell> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _initData();
   }
 
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.detached) {
+      _persistActiveSessionIfPlaying();
+    }
+  }
+
+  String _sessionKeyFor(GameMode mode, {int? levelNumber}) {
+    if (mode == GameMode.adventure && levelNumber != null) {
+      return 'adventure_$levelNumber';
+    }
+    return 'classic';
+  }
+
+  void _persistActiveSessionIfPlaying() {
+    if (_route != AppRoute.playing) return;
+    if (!_engine.hasActiveProgress) return;
+    final key = _sessionKeyFor(
+      _engine.mode,
+      levelNumber: _engine.currentLevel?.levelNumber,
+    );
+    PlatformService.instance.saveGameSession(key, _engine.toSessionJson());
+  }
+
   Future<void> _initData() async {
-    final splashDelay = Future<void>.delayed(const Duration(milliseconds: 1800));
+    // Extended splash duration (+3s from 1.8s => 4.8s)
+    final splashDelay = Future<void>.delayed(const Duration(milliseconds: 4800));
     final progressFuture = PlatformService.instance.loadProgress();
     final settingsFuture = PlatformService.instance.loadSettings();
 
@@ -115,6 +151,7 @@ class _OpenBlastShellState extends State<OpenBlastShell> {
         setState(() => _route = AppRoute.home);
         break;
       case AppRoute.playing:
+        _persistActiveSessionIfPlaying();
         setState(() {
           _route = _engine.mode == GameMode.adventure
               ? AppRoute.adventure
@@ -137,6 +174,9 @@ class _OpenBlastShellState extends State<OpenBlastShell> {
 
   void _openSettingsDialog({bool inGameplay = false}) {
     _clickSfx();
+    if (inGameplay) {
+      _persistActiveSessionIfPlaying();
+    }
     showDialog<void>(
       context: context,
       barrierColor: Colors.black.withValues(alpha: 0.62),
@@ -147,7 +187,12 @@ class _OpenBlastShellState extends State<OpenBlastShell> {
         onOpenAchievements: _openAchievementsDialog,
         onOpenMoreSettings: _openMoreSettingsDialog,
         onRestart: inGameplay ? _restartCurrentMode : null,
-        onGoHome: inGameplay ? () => setState(() => _route = AppRoute.home) : null,
+        onGoHome: inGameplay
+            ? () {
+                _persistActiveSessionIfPlaying();
+                setState(() => _route = AppRoute.home);
+              }
+            : null,
       ),
     );
   }
@@ -180,15 +225,27 @@ class _OpenBlastShellState extends State<OpenBlastShell> {
     );
   }
 
-  void _handleHomeAction(HomeActionType action) {
+  Future<void> _openClassicMode() async {
+    final saved = await PlatformService.instance.loadGameSession('classic');
+    if (saved != null &&
+        _engine.restoreFromJson(saved, expectedMode: GameMode.classic)) {
+      if (!mounted) return;
+      setState(() => _route = AppRoute.playing);
+      return;
+    }
+    _engine.resetClassic();
+    if (!mounted) return;
+    setState(() => _route = AppRoute.playing);
+  }
+
+  Future<void> _handleHomeAction(HomeActionType action) async {
     _clickSfx();
     switch (action) {
       case HomeActionType.adventure:
         setState(() => _route = AppRoute.adventure);
         break;
       case HomeActionType.classic:
-        _engine.resetClassic();
-        setState(() => _route = AppRoute.playing);
+        await _openClassicMode();
         break;
       case HomeActionType.achievements:
         _openAchievementsDialog();
@@ -196,24 +253,47 @@ class _OpenBlastShellState extends State<OpenBlastShell> {
     }
   }
 
-  void _startAdventureLevel(LevelConfig level) {
+  Future<void> _startAdventureLevel(LevelConfig level, {bool forceFresh = false}) async {
     _clickSfx();
+    final key = _sessionKeyFor(GameMode.adventure, levelNumber: level.levelNumber);
+    if (!forceFresh) {
+      final saved = await PlatformService.instance.loadGameSession(key);
+      if (saved != null &&
+          _engine.restoreFromJson(
+            saved,
+            expectedMode: GameMode.adventure,
+            level: level,
+          )) {
+        if (!mounted) return;
+        setState(() => _route = AppRoute.playing);
+        return;
+      }
+    } else {
+      await PlatformService.instance.clearGameSession(key);
+    }
     _engine.startAdventureLevel(level);
+    if (!mounted) return;
     setState(() => _route = AppRoute.playing);
   }
 
-  void _restartCurrentMode() {
+  Future<void> _restartCurrentMode() async {
     _clickSfx();
     if (_engine.mode == GameMode.adventure && _engine.currentLevel != null) {
-      _engine.startAdventureLevel(_engine.currentLevel!);
+      await _startAdventureLevel(_engine.currentLevel!, forceFresh: true);
     } else {
+      await PlatformService.instance.clearGameSession('classic');
       _engine.resetClassic();
+      if (!mounted) return;
+      setState(() => _route = AppRoute.playing);
     }
-    setState(() => _route = AppRoute.playing);
   }
 
   void _handlePiecePlaced(PlacementResult result) {
     final newBest = max(_progress.bestScore, _engine.score);
+    final sessionKey = _sessionKeyFor(
+      _engine.mode,
+      levelNumber: _engine.currentLevel?.levelNumber,
+    );
     var updated = _progress.copyWith(
       bestScore: newBest,
       totalLinesCleared: _progress.totalLinesCleared + result.linesCleared,
@@ -232,6 +312,8 @@ class _OpenBlastShellState extends State<OpenBlastShell> {
         unlockedLevel: nextUnlocked,
         gamesPlayed: updated.gamesPlayed + 1,
       );
+      // Clear saved session once level is completed
+      PlatformService.instance.clearGameSession(sessionKey);
       PlatformService.instance.playSfx('win', enabled: _settings.soundEnabled);
       setState(() {
         _progress = updated;
@@ -243,6 +325,8 @@ class _OpenBlastShellState extends State<OpenBlastShell> {
 
     if (result.isGameOver) {
       updated = updated.copyWith(gamesPlayed: updated.gamesPlayed + 1);
+      // Clear saved session once player loses
+      PlatformService.instance.clearGameSession(sessionKey);
       PlatformService.instance.playSfx('gameover', enabled: _settings.soundEnabled);
       setState(() {
         _progress = updated;
@@ -252,6 +336,8 @@ class _OpenBlastShellState extends State<OpenBlastShell> {
       return;
     }
 
+    // Immediately save active run after every valid move (safe against force-close)
+    PlatformService.instance.saveGameSession(sessionKey, _engine.toSessionJson());
     setState(() => _progress = updated);
     PlatformService.instance.saveProgress(updated);
   }
@@ -313,7 +399,7 @@ class _OpenBlastShellState extends State<OpenBlastShell> {
             _clickSfx();
             setState(() => _route = AppRoute.home);
           },
-          onStartLevel: _startAdventureLevel,
+          onStartLevel: (level) => _startAdventureLevel(level),
         );
       case AppRoute.playing:
         return GameplayScreen(
@@ -324,6 +410,7 @@ class _OpenBlastShellState extends State<OpenBlastShell> {
           onPiecePlaced: _handlePiecePlaced,
           onBackFromAdventure: () {
             _clickSfx();
+            _persistActiveSessionIfPlaying();
             setState(() => _route = AppRoute.adventure);
           },
         );
