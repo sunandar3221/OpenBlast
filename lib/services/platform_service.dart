@@ -22,7 +22,7 @@ class PlatformService {
           .toSet();
       return PlayerProgress(
         bestScore: (raw['bestScore'] as int?) ?? 0,
-        unlockedLevel: ((raw['unlockedLevel'] as int?) ?? 1).clamp(1, 96),
+        unlockedLevel: ((raw['unlockedLevel'] as int?) ?? 1).clamp(1, 200),
         completedLevels: completedList,
         dailyStreak: (raw['dailyStreak'] as int?) ?? 0,
         lastPlayDate: (raw['lastPlayDate'] as String?) ?? '',
@@ -32,6 +32,64 @@ class PlatformService {
       );
     } catch (_) {
       return const PlayerProgress();
+    }
+  }
+
+  Future<DiamondState> loadVault() async {
+    try {
+      final raw = await _channel.invokeMapMethod<String, dynamic>('loadVault');
+      if (raw == null) return const DiamondState();
+      return DiamondState(
+        diamonds: (raw['diamonds'] as int?) ?? 0,
+        blitzUnlocked: (raw['blitzUnlocked'] as bool?) ?? false,
+        adventurePackUnlocked: (raw['adventurePackUnlocked'] as bool?) ?? false,
+        tamperedDetected: (raw['tamperedDetected'] as bool?) ?? false,
+      );
+    } catch (_) {
+      return const DiamondState();
+    }
+  }
+
+  Future<DiamondState> earnDiamonds(int amount) async {
+    try {
+      final raw = await _channel.invokeMapMethod<String, dynamic>('earnDiamonds', {
+        'amount': amount,
+      });
+      if (raw == null) return const DiamondState();
+      return DiamondState(
+        diamonds: (raw['diamonds'] as int?) ?? 0,
+        blitzUnlocked: (raw['blitzUnlocked'] as bool?) ?? false,
+        adventurePackUnlocked: (raw['adventurePackUnlocked'] as bool?) ?? false,
+        tamperedDetected: (raw['tamperedDetected'] as bool?) ?? false,
+      );
+    } catch (_) {
+      return const DiamondState();
+    }
+  }
+
+  Future<({bool ok, DiamondState state})> spendDiamonds(
+    int amount, {
+    String unlockType = '',
+  }) async {
+    try {
+      final raw = await _channel.invokeMapMethod<String, dynamic>('spendDiamonds', {
+        'amount': amount,
+        'unlockType': unlockType,
+      });
+      if (raw == null) {
+        return (ok: false, state: const DiamondState());
+      }
+      return (
+        ok: (raw['ok'] as bool?) ?? false,
+        state: DiamondState(
+          diamonds: (raw['diamonds'] as int?) ?? 0,
+          blitzUnlocked: (raw['blitzUnlocked'] as bool?) ?? false,
+          adventurePackUnlocked: (raw['adventurePackUnlocked'] as bool?) ?? false,
+          tamperedDetected: (raw['tamperedDetected'] as bool?) ?? false,
+        ),
+      );
+    } catch (_) {
+      return (ok: false, state: const DiamondState());
     }
   }
 

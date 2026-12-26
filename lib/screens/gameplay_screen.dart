@@ -7,11 +7,13 @@ import '../services/platform_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/backgrounds.dart';
 import '../widgets/beveled_block.dart';
+import '../widgets/diamond_badge.dart';
 
 /// Main interactive 8x8 Block Blast gameplay screen matching the reference slate-blue layout.
 class GameplayScreen extends StatefulWidget {
   final GameEngine engine;
   final PlayerProgress progress;
+  final DiamondState diamondState;
   final GameSettings settings;
   final VoidCallback onOpenSettings;
   final ValueChanged<PlacementResult> onPiecePlaced;
@@ -21,6 +23,7 @@ class GameplayScreen extends StatefulWidget {
     super.key,
     required this.engine,
     required this.progress,
+    required this.diamondState,
     required this.settings,
     required this.onOpenSettings,
     required this.onPiecePlaced,
@@ -169,6 +172,24 @@ class _GameplayScreenState extends State<GameplayScreen>
 
     // Trigger juicy feedback: particles, floating score/combo text, SFX, haptics
     _scorePopScale = 1.24;
+    if (result.bombsDefused > 0) {
+      _callouts.add(
+        _ActiveCallout(
+          id: _calloutSeq++,
+          text: 'Bom Jinak! +${result.bombsDefused * 120}',
+          color: const Color(0xFFFF8F4A),
+        ),
+      );
+    }
+    if (result.diamondsEarned > 0 && widget.engine.mode == GameMode.classic) {
+      _callouts.add(
+        _ActiveCallout(
+          id: _calloutSeq++,
+          text: '+${result.diamondsEarned} Diamond!',
+          color: const Color(0xFF63E6FF),
+        ),
+      );
+    }
     if (result.linesCleared > 0) {
       _spawnClearParticles(result.clearedCells);
       final calloutWord = result.newCombo >= 2
@@ -266,6 +287,30 @@ class _GameplayScreenState extends State<GameplayScreen>
                             ),
                           ),
                         ),
+                      ] else if (widget.engine.mode == GameMode.blitz) ...[
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF7D25C2),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: const Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(Icons.local_fire_department_rounded,
+                                  color: Colors.amberAccent, size: 17),
+                              SizedBox(width: 4),
+                              Text(
+                                'Ledakan',
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w800,
+                                  color: Colors.white,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
                       ] else ...[
                         const Icon(
                           Icons.workspace_premium_rounded,
@@ -283,6 +328,12 @@ class _GameplayScreenState extends State<GameplayScreen>
                         ),
                       ],
                       const Spacer(),
+                      DiamondBadge(
+                        count: widget.diamondState.diamonds,
+                        fontSize: 13.5,
+                        iconSize: 16,
+                      ),
+                      const SizedBox(width: 6),
                       // Settings gear button
                       GestureDetector(
                         onTap: widget.onOpenSettings,
@@ -406,6 +457,7 @@ class _GameplayScreenState extends State<GameplayScreen>
                                 size: Size.infinite,
                                 painter: _BoardPainter(
                                   board: widget.engine.board,
+                                  bombs: widget.engine.bombs,
                                   draggingPiece: _draggingPiece,
                                   preview: _preview,
                                   particles: _particles,
@@ -551,12 +603,14 @@ class _ActiveCallout {
 
 class _BoardPainter extends CustomPainter {
   final List<List<int?>> board;
+  final Map<String, int> bombs;
   final TrayPiece? draggingPiece;
   final PlacementPreview? preview;
   final List<ClearParticle> particles;
 
   const _BoardPainter({
     required this.board,
+    required this.bombs,
     required this.draggingPiece,
     required this.preview,
     required this.particles,
@@ -596,6 +650,38 @@ class _BoardPainter extends CustomPainter {
           palette,
           highlightGlow: willClear,
         );
+
+        // Draw glowing countdown badge if this tile holds a Mode Ledakan time bomb
+        final bombTurns = bombs[GameEngine.bombKey(r, c)];
+        if (bombTurns != null) {
+          final center = rect.center;
+          final urgent = bombTurns <= 3;
+          canvas.drawCircle(
+            center,
+            cellSize * 0.34,
+            Paint()..color = urgent ? const Color(0xFFE61C1C) : const Color(0xFF1A1D29),
+          );
+          canvas.drawCircle(
+            center,
+            cellSize * 0.34,
+            Paint()
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = 2.0
+              ..color = urgent ? const Color(0xFFFFD045) : const Color(0xFFFF8F4A),
+          );
+          final tp = TextPainter(
+            text: TextSpan(
+              text: '$bombTurns',
+              style: TextStyle(
+                fontSize: cellSize * 0.38,
+                fontWeight: FontWeight.w900,
+                color: Colors.white,
+              ),
+            ),
+            textDirection: TextDirection.ltr,
+          )..layout();
+          tp.paint(canvas, center - Offset(tp.width / 2, tp.height / 2));
+        }
       }
     }
 

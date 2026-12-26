@@ -21,9 +21,14 @@ Cara memasang:
 
 ## Fitur Utama
 
-- **Mode Klasik:** Bermain tanpa batas untuk mengejar skor tertinggi dan kombo beruntun.
-- **Mode Petualangan (96 Level):** Peta level berbentuk menara/piramida dengan target skor dan baris yang berbeda di tiap level.
-- **Simpan & Lanjutkan Otomatis:** Progres papan 8×8, potongan di tray, skor, dan kombo di mode **Klasik** maupun **Petualangan** otomatis tersimpan (`SharedPreferences` dengan `commit()`) setiap kali menaruh balok, menekan *back*, keluar ke menu, atau saat aplikasi ditutup paksa—selama belum kalah atau menamatkan level.
+- **Mode Klasik:** Bermain tanpa batas untuk mengejar skor tertinggi, kombo beruntun, dan **+10 Diamond** setiap kelipatan **10.000 poin** (10.000, 20.000, dst.).
+- **Mode Petualangan (200 Level):**
+  - Level **1–96** tersedia langsung, dengan hadiah **+10 Diamond** setiap menyelesaikan satu level.
+  - Ekspansi **Level 97–200** (Master & Legenda) bisa dibuka permanen seharga **100 Diamond**.
+- **Mode Ledakan (Baru — 50 Diamond):** Mode arcade seru dengan **bom waktu** yang menghitung mundur tiap langkah; bersihkan baris/kolom bom untuk menjinakkannya dan raih bonus **+120 poin**.
+- **Revive di Semua Mode (5 Diamond):** Kehabisan ruang atau bom meledak? Gunakan **5 Diamond** untuk membersihkan area tengah 4×4, memperpanjang bom tersisa, dan lanjut bermain.
+- **Brankas Diamond Terenkripsi & Bertanda Tangan:** Diamond **tidak dapat dibeli** (hanya diperoleh dari bermain) dan disimpan dengan enkripsi **AES-256-GCM** + tanda tangan **HMAC-SHA256** (`DiamondVault.kt`) serta **Android Auto Backup** agar tetap aman dari modifikasi dan bertahan saat aplikasi dihapus lalu dipasang ulang (pada akun Google yang sama).
+- **Simpan & Lanjutkan Otomatis:** Progres papan 8×8, potongan di tray, bom, skor, dan kombo otomatis tersimpan (`SharedPreferences` dengan `commit()`) setiap kali menaruh balok, menekan *back*, keluar ke menu, atau saat aplikasi ditutup paksa—selama belum kalah atau menamatkan level.
 - **Drag & Drop Halus:** Potongan balok terangkat di atas jari lengkap dengan *ghost preview* dan sorotan baris/kolom yang akan terhapus.
 - **Navigasi Gestur Android (Back):** Mendukung tombol kembali dan gestur *swipe back* Android (`PopScope` & `enableOnBackInvokedCallback`).
 - **Layar Loading:** Menampilkan identitas **OpenBlast**, indikator loading berputar, dan kredit **Developer Sunandar3221** (±4,8 detik).

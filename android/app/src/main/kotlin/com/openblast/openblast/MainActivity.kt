@@ -26,10 +26,39 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         val prefs = getSharedPreferences(prefsName, Context.MODE_PRIVATE)
+        val vault = DiamondVault(applicationContext)
 
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
             .setMethodCallHandler { call, result ->
                 when (call.method) {
+                    "loadVault" -> {
+                        result.success(vault.toMap(vault.load()))
+                    }
+
+                    "earnDiamonds" -> {
+                        val amount = (call.argument<Int>("amount") ?: 0).coerceIn(0, 100)
+                        val current = vault.load()
+                        val updated = vault.save(current.copy(diamonds = current.diamonds + amount))
+                        result.success(vault.toMap(updated))
+                    }
+
+                    "spendDiamonds" -> {
+                        val amount = (call.argument<Int>("amount") ?: 0).coerceAtLeast(0)
+                        val unlockType = call.argument<String>("unlockType") ?: ""
+                        val current = vault.load()
+                        if (current.diamonds < amount) {
+                            result.success(mapOf("ok" to false) + vault.toMap(current))
+                        } else {
+                            val next = current.copy(
+                                diamonds = current.diamonds - amount,
+                                blitzUnlocked = current.blitzUnlocked || unlockType == "blitz",
+                                adventurePackUnlocked = current.adventurePackUnlocked || unlockType == "adventurePack",
+                            )
+                            val saved = vault.save(next)
+                            result.success(mapOf("ok" to true) + vault.toMap(saved))
+                        }
+                    }
+
                     "loadProgress" -> {
                         result.success(
                             mapOf(

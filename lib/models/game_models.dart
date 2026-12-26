@@ -132,7 +132,7 @@ class AchievementItem {
 }
 
 /// Home screen primary action button configuration.
-enum HomeActionType { adventure, classic, achievements }
+enum HomeActionType { adventure, classic, blitz, achievements }
 
 class HomeMenuItem {
   final String id;
@@ -179,7 +179,36 @@ class GameSettings {
   }
 }
 
-enum GameMode { classic, adventure }
+/// Encrypted & HMAC-signed diamond balance and permanent unlocks.
+class DiamondState {
+  final int diamonds;
+  final bool blitzUnlocked;
+  final bool adventurePackUnlocked;
+  final bool tamperedDetected;
+
+  const DiamondState({
+    this.diamonds = 0,
+    this.blitzUnlocked = false,
+    this.adventurePackUnlocked = false,
+    this.tamperedDetected = false,
+  });
+
+  DiamondState copyWith({
+    int? diamonds,
+    bool? blitzUnlocked,
+    bool? adventurePackUnlocked,
+    bool? tamperedDetected,
+  }) {
+    return DiamondState(
+      diamonds: diamonds ?? this.diamonds,
+      blitzUnlocked: blitzUnlocked ?? this.blitzUnlocked,
+      adventurePackUnlocked: adventurePackUnlocked ?? this.adventurePackUnlocked,
+      tamperedDetected: tamperedDetected ?? this.tamperedDetected,
+    );
+  }
+}
+
+enum GameMode { classic, adventure, blitz }
 
 enum AppRoute { home, adventure, playing, gameOver, levelComplete }
 

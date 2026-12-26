@@ -13,6 +13,9 @@ class PlacementResult {
   final bool isNewBest;
   final bool isLevelComplete;
   final bool isGameOver;
+  final bool bombExploded;
+  final int bombsDefused;
+  final int diamondsEarned;
   final List<PresetCell> clearedCells;
 
   const PlacementResult({
@@ -25,6 +28,9 @@ class PlacementResult {
     this.isNewBest = false,
     this.isLevelComplete = false,
     this.isGameOver = false,
+    this.bombExploded = false,
+    this.bombsDefused = 0,
+    this.diamondsEarned = 0,
     this.clearedCells = const [],
   });
 }
@@ -47,12 +53,16 @@ class PlacementPreview {
 }
 
 /// Core 8x8 Block Blast game state and rules engine.
+/// Supports Classic, Adventure (200 levels), and Mode Ledakan (time bombs & bonus points).
 class GameEngine {
   static const int boardSize = 8;
 
   final Random _random = Random();
   late List<List<int?>> board;
   late List<TrayPiece> tray;
+
+  /// Active countdown bombs in Mode Ledakan, keyed by "row,col" -> remaining moves.
+  Map<String, int> bombs = {};
 
   GameMode mode = GameMode.classic;
   LevelConfig? currentLevel;
@@ -61,12 +71,17 @@ class GameEngine {
   int linesClearedInRun = 0;
   int combo = 0;
   int movesWithoutClear = 0;
+  int blitzMoves = 0;
+  int bombsDefusedTotal = 0;
+  int classicMilestoneAwarded = 0;
   int _nextInstanceId = 1;
   bool achievedNewBestThisRun = false;
 
   GameEngine() {
     resetClassic();
   }
+
+  static String bombKey(int r, int c) => '$r,$c';
 
   void resetClassic() {
     mode = GameMode.classic;
@@ -75,8 +90,33 @@ class GameEngine {
     linesClearedInRun = 0;
     combo = 0;
     movesWithoutClear = 0;
+    blitzMoves = 0;
+    bombsDefusedTotal = 0;
+    classicMilestoneAwarded = 0;
+    bombs = {};
     achievedNewBestThisRun = false;
     board = List.generate(boardSize, (_) => List<int?>.filled(boardSize, null));
+    _spawnTray();
+  }
+
+  void startBlitzMode() {
+    mode = GameMode.blitz;
+    currentLevel = null;
+    score = 0;
+    linesClearedInRun = 0;
+    combo = 0;
+    movesWithoutClear = 0;
+    blitzMoves = 0;
+    bombsDefusedTotal = 0;
+    classicMilestoneAwarded = 0;
+    bombs = {};
+    achievedNewBestThisRun = false;
+    board = List.generate(boardSize, (_) => List<int?>.filled(boardSize, null));
+    // Place a playful starter cluster with 1 starter bomb so action starts immediately.
+    board[3][3] = 0;
+    board[3][4] = 4;
+    board[4][3] = 5;
+    bombs[bombKey(3, 3)] = 8;
     _spawnTray();
   }
 
@@ -87,6 +127,10 @@ class GameEngine {
     linesClearedInRun = 0;
     combo = 0;
     movesWithoutClear = 0;
+    blitzMoves = 0;
+    bombsDefusedTotal = 0;
+    classicMilestoneAwarded = 0;
+    bombs = {};
     achievedNewBestThisRun = false;
     board = List.generate(boardSize, (_) => List<int?>.filled(boardSize, null));
     for (final cell in level.presetCells) {
@@ -94,6 +138,24 @@ class GameEngine {
         board[cell.row][cell.col] = cell.colorIndex;
       }
     }
+    _spawnTray();
+  }
+
+  /// Revives the player after running out of space or a bomb explosion:
+  /// clears the center 4x4 region, extends any remaining bombs, and spawns fresh fittable pieces.
+  void revive() {
+    for (int r = 2; r <= 5; r++) {
+      for (int c = 2; c <= 5; c++) {
+        board[r][c] = null;
+        bombs.remove(bombKey(r, c));
+      }
+    }
+    // Reset remaining bomb countdowns safely so player gets breathing room.
+    final refreshed = <String, int>{};
+    for (final entry in bombs.entries) {
+      refreshed[entry.key] = max(entry.value, 6);
+    }
+    bombs = refreshed;
     _spawnTray();
   }
 
@@ -130,7 +192,6 @@ class GameEngine {
       return PlacementPreview(row: row, col: col, canPlace: false);
     }
 
-    // Check which rows/cols become completely filled with this piece placed.
     final clearRows = <int>{};
     final clearCols = <int>{};
 
@@ -175,7 +236,7 @@ class GameEngine {
     );
   }
 
-  /// Places [piece] at ([row], [col]), clears completed lines, updates score & combo.
+  /// Places [piece] at ([row], [col]), clears completed lines, updates bombs, score, combo & diamonds.
   PlacementResult placePiece(TrayPiece piece, int row, int col, int currentBestScore) {
     final trayIdx = tray.indexWhere((t) => t.instanceId == piece.instanceId && !t.used);
     if (trayIdx == -1 || !canPlace(piece.shape, row, col)) {
@@ -233,9 +294,15 @@ class GameEngine {
       }
     }
 
-    // Clear those cells.
+    // Clear those cells and check defused bombs in Mode Ledakan.
+    int defusedNow = 0;
     for (final cell in clearedCells) {
       board[cell.row][cell.col] = null;
+      final bKey = bombKey(cell.row, cell.col);
+      if (bombs.remove(bKey) != null) {
+        defusedNow++;
+        bombsDefusedTotal++;
+      }
     }
 
     final clearedCount = fullRows.length + fullCols.length;
@@ -244,7 +311,6 @@ class GameEngine {
       combo += 1;
       movesWithoutClear = 0;
       linesClearedInRun += clearedCount;
-      // Reward multi-line clears and consecutive combos generously.
       final lineBase = clearedCount * 10 * clearedCount;
       final comboBonus = (combo - 1) * 15 * clearedCount;
       points += lineBase + comboBonus;
@@ -255,11 +321,46 @@ class GameEngine {
       }
     }
 
+    // Bonus points for defusing time bombs!
+    if (defusedNow > 0) {
+      points += defusedNow * 120;
+    }
+
     score += points;
     bool isNewBest = false;
     if (score > currentBestScore) {
       isNewBest = true;
       achievedNewBestThisRun = true;
+    }
+
+    // Classic mode: every 10,000 points awards +10 Diamonds.
+    int diamondsEarned = 0;
+    if (mode == GameMode.classic) {
+      final reachedMilestone = score ~/ kClassicMilestoneScore;
+      if (reachedMilestone > classicMilestoneAwarded) {
+        final gained = reachedMilestone - classicMilestoneAwarded;
+        diamondsEarned += gained * kDiamondRewardClassicMilestone;
+        classicMilestoneAwarded = reachedMilestone;
+      }
+    }
+
+    // Mode Ledakan: tick active bombs and spawn new ones periodically.
+    bool bombExploded = false;
+    if (mode == GameMode.blitz) {
+      blitzMoves += 1;
+      final nextBombs = <String, int>{};
+      for (final entry in bombs.entries) {
+        final nextCount = entry.value - 1;
+        if (nextCount <= 0) {
+          bombExploded = true;
+        }
+        nextBombs[entry.key] = nextCount.clamp(0, 99);
+      }
+      bombs = nextBombs;
+
+      if (!bombExploded && (blitzMoves % 6 == 0 || bombs.isEmpty)) {
+        _spawnBomb();
+      }
     }
 
     // Refill tray once all 3 pieces are used.
@@ -273,12 +374,13 @@ class GameEngine {
       if (score >= currentLevel!.targetScore ||
           linesClearedInRun >= currentLevel!.targetLines) {
         levelComplete = true;
+        diamondsEarned += kDiamondRewardAdventure;
       }
     }
 
-    // Check Game Over (no remaining tray piece fits anywhere).
-    bool gameOver = false;
-    if (!levelComplete) {
+    // Check Game Over (no remaining tray piece fits anywhere or bomb exploded).
+    bool gameOver = bombExploded;
+    if (!levelComplete && !gameOver) {
       final remaining = tray.where((t) => !t.used).toList();
       gameOver = remaining.every((t) => !canShapeFitAnywhere(t.shape));
     }
@@ -293,8 +395,28 @@ class GameEngine {
       isNewBest: isNewBest,
       isLevelComplete: levelComplete,
       isGameOver: gameOver,
+      bombExploded: bombExploded,
+      bombsDefused: defusedNow,
+      diamondsEarned: diamondsEarned,
       clearedCells: clearedCells,
     );
+  }
+
+  void _spawnBomb() {
+    if (bombs.length >= 3) return;
+    final candidates = <String>[];
+    for (int r = 0; r < boardSize; r++) {
+      for (int c = 0; c < boardSize; c++) {
+        if (board[r][c] != null) {
+          final k = bombKey(r, c);
+          if (!bombs.containsKey(k)) candidates.add(k);
+        }
+      }
+    }
+    if (candidates.isNotEmpty) {
+      final pick = candidates[_random.nextInt(candidates.length)];
+      bombs[pick] = 7 + _random.nextInt(3); // 7..9 turns
+    }
   }
 
   /// Generates 3 new tray pieces, biasing at least 1 piece to fit the current board.
@@ -309,13 +431,11 @@ class GameEngine {
       return kBlockShapes.first;
     }
 
-    // Choose a cohesive palette tone for the tray wave (like the reference blue/indigo pieces).
     final waveColor = _random.nextInt(kBlockColors.length);
     final newTray = <TrayPiece>[];
 
     for (int i = 0; i < 3; i++) {
       BlockShape shape = pickWeighted();
-      // Keep board playable by encouraging at least one smaller/fittable shape.
       if (i == 0 && !canShapeFitAnywhere(shape)) {
         final fittable = kBlockShapes.where(canShapeFitAnywhere).toList();
         if (fittable.isNotEmpty) {
@@ -324,7 +444,6 @@ class GameEngine {
           shape = pool[_random.nextInt(pool.length)];
         }
       }
-      // Subtle color variety per wave (either unified wave color or bright accent).
       final colorIdx = (i == 1 && _random.nextBool())
           ? (waveColor + 2) % kBlockColors.length
           : waveColor;
@@ -351,7 +470,7 @@ class GameEngine {
     return false;
   }
 
-  /// Serializes the active board, tray, and counters to a JSON-safe map.
+  /// Serializes the active board, tray, bombs, and counters to a JSON-safe map.
   Map<String, dynamic> toSessionJson() {
     return {
       'mode': mode.name,
@@ -360,6 +479,10 @@ class GameEngine {
       'linesClearedInRun': linesClearedInRun,
       'combo': combo,
       'movesWithoutClear': movesWithoutClear,
+      'blitzMoves': blitzMoves,
+      'bombsDefusedTotal': bombsDefusedTotal,
+      'classicMilestoneAwarded': classicMilestoneAwarded,
+      'bombs': bombs,
       'achievedNewBestThisRun': achievedNewBestThisRun,
       'board': board.map((row) => row.toList()).toList(),
       'tray': tray
@@ -414,21 +537,33 @@ class GameEngine {
         );
       }
 
-      // Guard against restoring an already-dead tray
       final remaining = restoredTray.where((t) => !t.used).toList();
       if (remaining.isEmpty) return false;
+
+      final restoredBombs = <String, int>{};
+      final rawBombs = data['bombs'];
+      if (rawBombs is Map) {
+        rawBombs.forEach((k, v) {
+          if (k is String && v is num && v.toInt() > 0) {
+            restoredBombs[k] = v.toInt();
+          }
+        });
+      }
 
       mode = expectedMode;
       currentLevel = level;
       board = restoredBoard;
       tray = restoredTray;
+      bombs = restoredBombs;
       score = (data['score'] as num?)?.toInt() ?? 0;
       linesClearedInRun = (data['linesClearedInRun'] as num?)?.toInt() ?? 0;
       combo = (data['combo'] as num?)?.toInt() ?? 0;
       movesWithoutClear = (data['movesWithoutClear'] as num?)?.toInt() ?? 0;
+      blitzMoves = (data['blitzMoves'] as num?)?.toInt() ?? 0;
+      bombsDefusedTotal = (data['bombsDefusedTotal'] as num?)?.toInt() ?? 0;
+      classicMilestoneAwarded = (data['classicMilestoneAwarded'] as num?)?.toInt() ?? 0;
       achievedNewBestThisRun = (data['achievedNewBestThisRun'] as bool?) ?? false;
 
-      // Ensure at least one remaining piece fits
       if (remaining.every((t) => !canShapeFitAnywhere(t.shape))) {
         return false;
       }

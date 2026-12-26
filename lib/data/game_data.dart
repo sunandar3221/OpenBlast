@@ -320,6 +320,16 @@ const List<BlockShape> kBlockShapes = [
   ),
 ];
 
+/// Diamond economy constants (earned purely by playing; never sold).
+const int kDiamondRewardAdventure = 10;
+const int kDiamondRewardClassicMilestone = 10;
+const int kClassicMilestoneScore = 10000;
+const int kDiamondCostRevive = 5;
+const int kDiamondCostBlitzMode = 50;
+const int kDiamondCostAdventureExpansion = 100;
+const int kBaseAdventureLevels = 96;
+const int kTotalAdventureLevels = 200;
+
 /// Home screen action menu items rendered in the bottom button stack.
 const List<HomeMenuItem> kHomeMenuItems = [
   HomeMenuItem(
@@ -338,6 +348,14 @@ const List<HomeMenuItem> kHomeMenuItems = [
     icon: Icons.all_inclusive_rounded,
     baseColor: AppColors.tealBtn,
     bevelColor: AppColors.tealBtnBevel,
+  ),
+  HomeMenuItem(
+    id: 'blitz',
+    label: 'Mode Ledakan',
+    action: HomeActionType.blitz,
+    icon: Icons.local_fire_department_rounded,
+    baseColor: Color(0xFFA23CE8),
+    bevelColor: Color(0xFF6B1DA3),
   ),
   HomeMenuItem(
     id: 'achievements',
@@ -417,7 +435,7 @@ const List<AchievementItem> kAchievements = [
   ),
 ];
 
-/// Tower/pyramid silhouette rows for the 96 Adventure levels (top to bottom).
+/// Tower/pyramid silhouette rows for the base 96 Adventure levels (top to bottom).
 /// Each entry specifies [startLevel, count, leftOffsetColumns] on an 11-column grid.
 const List<List<int>> kAdventureSilhouette = [
   [94, 3, 4], // top crown: 94..96
@@ -435,23 +453,25 @@ const List<List<int>> kAdventureSilhouette = [
   [1, 11, 0], // base row: 1..11
 ];
 
-/// Generates 96 balanced Adventure levels with deterministic board presets.
-final List<LevelConfig> kAdventureLevels = List.generate(96, (index) {
+/// Generates 200 balanced Adventure levels (1–96 free, 97–200 diamond expansion pack).
+final List<LevelConfig> kAdventureLevels = List.generate(kTotalAdventureLevels, (index) {
   final level = index + 1;
   final tier = level <= 15
       ? 'Mudah'
       : level <= 45
           ? 'Sedang'
-          : level <= 75
+          : level <= 96
               ? 'Sulit'
-              : 'Master';
+              : level <= 150
+                  ? 'Master'
+                  : 'Legenda';
 
   final targetScore = 180 + (level - 1) * 55;
   final targetLines = 3 + ((level - 1) ~/ 6);
 
   // Build deterministic starting blocks so each level feels distinct.
   final preset = <PresetCell>[];
-  final seedCount = 6 + (level % 12);
+  final seedCount = 6 + (level % 14);
   for (int i = 0; i < seedCount; i++) {
     final r = ((level * 7 + i * 5) % 6) + 1; // keep outer rows roomy
     final c = (level * 3 + i * 3 + (r * 2)) % 8;

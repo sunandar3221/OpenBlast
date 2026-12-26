@@ -11,6 +11,7 @@ import 'screens/loading_screen.dart';
 import 'services/game_engine.dart';
 import 'services/platform_service.dart';
 import 'widgets/dialogs.dart';
+import 'widgets/glossy_button.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -56,7 +57,9 @@ class _OpenBlastShellState extends State<OpenBlastShell>
   final GameEngine _engine = GameEngine();
   AppRoute _route = AppRoute.home;
   PlayerProgress _progress = const PlayerProgress();
+  DiamondState _diamondState = const DiamondState();
   GameSettings _settings = const GameSettings();
+  int _lastResultDiamondsEarned = 0;
   bool _loaded = false;
 
   @override
@@ -86,6 +89,9 @@ class _OpenBlastShellState extends State<OpenBlastShell>
     if (mode == GameMode.adventure && levelNumber != null) {
       return 'adventure_$levelNumber';
     }
+    if (mode == GameMode.blitz) {
+      return 'blitz';
+    }
     return 'classic';
   }
 
@@ -100,12 +106,13 @@ class _OpenBlastShellState extends State<OpenBlastShell>
   }
 
   Future<void> _initData() async {
-    // Extended splash duration (+3s from 1.8s => 4.8s)
     final splashDelay = Future<void>.delayed(const Duration(milliseconds: 4800));
     final progressFuture = PlatformService.instance.loadProgress();
+    final vaultFuture = PlatformService.instance.loadVault();
     final settingsFuture = PlatformService.instance.loadSettings();
 
     final progress = await progressFuture;
+    final vault = await vaultFuture;
     final settings = await settingsFuture;
     final updatedProgress = _updateDailyStreak(progress);
     PlatformService.instance.setBgmEnabled(settings.bgmEnabled);
@@ -117,9 +124,23 @@ class _OpenBlastShellState extends State<OpenBlastShell>
     if (!mounted) return;
     setState(() {
       _progress = updatedProgress;
+      _diamondState = vault;
       _settings = settings;
       _loaded = true;
     });
+
+    if (vault.tamperedDetected) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Perubahan tidak sah pada brankas diamond terdeteksi & dipulihkan.',
+            ),
+          ),
+        );
+      });
+    }
   }
 
   PlayerProgress _updateDailyStreak(PlayerProgress current) {
@@ -140,6 +161,13 @@ class _OpenBlastShellState extends State<OpenBlastShell>
   void _clickSfx() {
     PlatformService.instance.playSfx('click', enabled: _settings.soundEnabled);
     PlatformService.instance.triggerHaptic(enabled: _settings.hapticsEnabled);
+  }
+
+  void _showMessage(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message)),
+    );
   }
 
   void _handleBackNavigation() {
@@ -220,7 +248,88 @@ class _OpenBlastShellState extends State<OpenBlastShell>
             _route = AppRoute.home;
           });
           await PlatformService.instance.saveProgress(_progress);
+          _showMessage('Progres papan direset. Diamond & kunci mode tetap aman.');
         },
+      ),
+    );
+  }
+
+  Future<void> _confirmUnlock({
+    required String title,
+    required String description,
+    required int cost,
+    required String unlockType,
+    required VoidCallback onUnlocked,
+  }) async {
+    if (_diamondState.diamonds < cost) {
+      _showMessage(
+        'Diamond belum cukup (butuh $cost 💎). Mainkan Petualangan (+10 💎) atau raih tiap 10.000 poin di Klasik (+10 💎)!',
+      );
+      return;
+    }
+
+    showDialog<void>(
+      context: context,
+      barrierColor: Colors.black.withValues(alpha: 0.65),
+      builder: (ctx) => TerracottaModal(
+        title: title,
+        onClose: () => Navigator.of(ctx).pop(),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.diamond_rounded, color: Color(0xFF63E6FF), size: 48),
+            const SizedBox(height: 10),
+            Text(
+              description,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w700,
+                color: Colors.white,
+                height: 1.35,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'Saldo saat ini: ${_diamondState.diamonds} 💎',
+              style: const TextStyle(
+                fontSize: 13,
+                color: Colors.white70,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 18),
+            GlossyButton(
+              baseColor: const Color(0xFF1DB3E6),
+              bevelColor: const Color(0xFF0A739C),
+              height: 48,
+              borderRadius: 12,
+              onPressed: () async {
+                Navigator.of(ctx).pop();
+                final res = await PlatformService.instance.spendDiamonds(
+                  cost,
+                  unlockType: unlockType,
+                );
+                if (!mounted) return;
+                setState(() => _diamondState = res.state);
+                if (res.ok) {
+                  PlatformService.instance.playSfx('win', enabled: _settings.soundEnabled);
+                  onUnlocked();
+                } else {
+                  _showMessage('Diamond tidak mencukupi.');
+                }
+              },
+              child: Text(
+                'Buka Sekarang ($cost 💎)',
+                style: const TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w800,
+                  color: Colors.white,
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -238,6 +347,33 @@ class _OpenBlastShellState extends State<OpenBlastShell>
     setState(() => _route = AppRoute.playing);
   }
 
+  Future<void> _openBlitzMode() async {
+    if (!_diamondState.blitzUnlocked) {
+      await _confirmUnlock(
+        title: 'Mode Ledakan',
+        description:
+            'Buka mode seru dengan bom waktu, bonus jinakkan bom +120 poin, dan kombo ekstra secara permanen!',
+        cost: kDiamondCostBlitzMode,
+        unlockType: 'blitz',
+        onUnlocked: () {
+          _engine.startBlitzMode();
+          setState(() => _route = AppRoute.playing);
+        },
+      );
+      return;
+    }
+    final saved = await PlatformService.instance.loadGameSession('blitz');
+    if (saved != null &&
+        _engine.restoreFromJson(saved, expectedMode: GameMode.blitz)) {
+      if (!mounted) return;
+      setState(() => _route = AppRoute.playing);
+      return;
+    }
+    _engine.startBlitzMode();
+    if (!mounted) return;
+    setState(() => _route = AppRoute.playing);
+  }
+
   Future<void> _handleHomeAction(HomeActionType action) async {
     _clickSfx();
     switch (action) {
@@ -246,6 +382,9 @@ class _OpenBlastShellState extends State<OpenBlastShell>
         break;
       case HomeActionType.classic:
         await _openClassicMode();
+        break;
+      case HomeActionType.blitz:
+        await _openBlitzMode();
         break;
       case HomeActionType.achievements:
         _openAchievementsDialog();
@@ -280,6 +419,11 @@ class _OpenBlastShellState extends State<OpenBlastShell>
     _clickSfx();
     if (_engine.mode == GameMode.adventure && _engine.currentLevel != null) {
       await _startAdventureLevel(_engine.currentLevel!, forceFresh: true);
+    } else if (_engine.mode == GameMode.blitz) {
+      await PlatformService.instance.clearGameSession('blitz');
+      _engine.startBlitzMode();
+      if (!mounted) return;
+      setState(() => _route = AppRoute.playing);
     } else {
       await PlatformService.instance.clearGameSession('classic');
       _engine.resetClassic();
@@ -288,7 +432,26 @@ class _OpenBlastShellState extends State<OpenBlastShell>
     }
   }
 
-  void _handlePiecePlaced(PlacementResult result) {
+  Future<void> _handleRevive() async {
+    _clickSfx();
+    final res = await PlatformService.instance.spendDiamonds(kDiamondCostRevive);
+    if (!mounted) return;
+    setState(() => _diamondState = res.state);
+    if (!res.ok) {
+      _showMessage('Butuh $kDiamondCostRevive 💎 untuk revive.');
+      return;
+    }
+    _engine.revive();
+    final sessionKey = _sessionKeyFor(
+      _engine.mode,
+      levelNumber: _engine.currentLevel?.levelNumber,
+    );
+    await PlatformService.instance.saveGameSession(sessionKey, _engine.toSessionJson());
+    PlatformService.instance.playSfx('combo', enabled: _settings.soundEnabled);
+    setState(() => _route = AppRoute.playing);
+  }
+
+  Future<void> _handlePiecePlaced(PlacementResult result) async {
     final newBest = max(_progress.bestScore, _engine.score);
     final sessionKey = _sessionKeyFor(
       _engine.mode,
@@ -300,11 +463,22 @@ class _OpenBlastShellState extends State<OpenBlastShell>
       maxCombo: max(_progress.maxCombo, result.newCombo),
     );
 
+    // Award diamonds into the encrypted & signed native DiamondVault.
+    if (result.diamondsEarned > 0) {
+      final vault = await PlatformService.instance.earnDiamonds(result.diamondsEarned);
+      if (mounted) {
+        setState(() => _diamondState = vault);
+      }
+    }
+
     if (result.isLevelComplete && _engine.currentLevel != null) {
       final lvl = _engine.currentLevel!.levelNumber;
       final completed = {...updated.completedLevels, lvl};
+      final maxReachable = _diamondState.adventurePackUnlocked
+          ? kTotalAdventureLevels
+          : kBaseAdventureLevels;
       final nextUnlocked = min(
-        kAdventureLevels.length,
+        maxReachable,
         max(updated.unlockedLevel, lvl + 1),
       );
       updated = updated.copyWith(
@@ -312,11 +486,12 @@ class _OpenBlastShellState extends State<OpenBlastShell>
         unlockedLevel: nextUnlocked,
         gamesPlayed: updated.gamesPlayed + 1,
       );
-      // Clear saved session once level is completed
       PlatformService.instance.clearGameSession(sessionKey);
       PlatformService.instance.playSfx('win', enabled: _settings.soundEnabled);
+      if (!mounted) return;
       setState(() {
         _progress = updated;
+        _lastResultDiamondsEarned = result.diamondsEarned;
         _route = AppRoute.levelComplete;
       });
       PlatformService.instance.saveProgress(updated);
@@ -325,19 +500,22 @@ class _OpenBlastShellState extends State<OpenBlastShell>
 
     if (result.isGameOver) {
       updated = updated.copyWith(gamesPlayed: updated.gamesPlayed + 1);
-      // Clear saved session once player loses
+      // Save board state temporarily? No—clear saved session on defeat so restarting begins clean.
       PlatformService.instance.clearGameSession(sessionKey);
       PlatformService.instance.playSfx('gameover', enabled: _settings.soundEnabled);
+      if (!mounted) return;
       setState(() {
         _progress = updated;
+        _lastResultDiamondsEarned = result.diamondsEarned;
         _route = AppRoute.gameOver;
       });
       PlatformService.instance.saveProgress(updated);
       return;
     }
 
-    // Immediately save active run after every valid move (safe against force-close)
+    // Immediately save active run after every valid move (safe against force-close).
     PlatformService.instance.saveGameSession(sessionKey, _engine.toSessionJson());
+    if (!mounted) return;
     setState(() => _progress = updated);
     PlatformService.instance.saveProgress(updated);
   }
@@ -345,9 +523,12 @@ class _OpenBlastShellState extends State<OpenBlastShell>
   void _handleResultPrimaryAction() {
     _clickSfx();
     if (_route == AppRoute.levelComplete && _engine.currentLevel != null) {
-      final nextIdx = _engine.currentLevel!.levelNumber;
-      if (nextIdx < kAdventureLevels.length) {
-        _startAdventureLevel(kAdventureLevels[nextIdx]);
+      final nextLevelNum = _engine.currentLevel!.levelNumber + 1;
+      final maxAllowed = _diamondState.adventurePackUnlocked
+          ? kTotalAdventureLevels
+          : kBaseAdventureLevels;
+      if (nextLevelNum <= maxAllowed) {
+        _startAdventureLevel(kAdventureLevels[nextLevelNum - 1]);
         return;
       }
       setState(() => _route = AppRoute.adventure);
@@ -389,22 +570,43 @@ class _OpenBlastShellState extends State<OpenBlastShell>
       case AppRoute.home:
         return HomeScreen(
           progress: _progress,
+          diamondState: _diamondState,
           onOpenSettings: () => _openSettingsDialog(inGameplay: false),
           onSelectAction: _handleHomeAction,
         );
       case AppRoute.adventure:
         return AdventureScreen(
           progress: _progress,
+          diamondState: _diamondState,
           onBack: () {
             _clickSfx();
             setState(() => _route = AppRoute.home);
           },
           onStartLevel: (level) => _startAdventureLevel(level),
+          onUnlockExpansion: () {
+            _confirmUnlock(
+              title: 'Level 97–200',
+              description:
+                  'Buka ekspansi 104 level Master & Legenda secara permanen dengan 100 Diamond!',
+              cost: kDiamondCostAdventureExpansion,
+              unlockType: 'adventurePack',
+              onUnlocked: () {
+                setState(() {
+                  _progress = _progress.copyWith(
+                    unlockedLevel: max(_progress.unlockedLevel, 97),
+                  );
+                });
+                PlatformService.instance.saveProgress(_progress);
+                _showMessage('Ekspansi Level 97–200 berhasil dibuka!');
+              },
+            );
+          },
         );
       case AppRoute.playing:
         return GameplayScreen(
           engine: _engine,
           progress: _progress,
+          diamondState: _diamondState,
           settings: _settings,
           onOpenSettings: () => _openSettingsDialog(inGameplay: true),
           onPiecePlaced: _handlePiecePlaced,
@@ -420,6 +622,9 @@ class _OpenBlastShellState extends State<OpenBlastShell>
           score: _engine.score,
           bestScore: _progress.bestScore,
           isNewBest: _engine.achievedNewBestThisRun,
+          diamonds: _diamondState.diamonds,
+          diamondsEarned: _lastResultDiamondsEarned,
+          onRevive: _handleRevive,
           onPrimaryAction: _handleResultPrimaryAction,
           onGoHome: () {
             _clickSfx();
@@ -433,6 +638,8 @@ class _OpenBlastShellState extends State<OpenBlastShell>
           score: _engine.score,
           bestScore: _progress.bestScore,
           isNewBest: _engine.achievedNewBestThisRun,
+          diamonds: _diamondState.diamonds,
+          diamondsEarned: _lastResultDiamondsEarned,
           onPrimaryAction: _handleResultPrimaryAction,
           onGoHome: () {
             _clickSfx();

@@ -3,19 +3,24 @@ import '../data/game_data.dart';
 import '../models/game_models.dart';
 import '../theme/app_theme.dart';
 import '../widgets/backgrounds.dart';
+import '../widgets/diamond_badge.dart';
 import '../widgets/glossy_button.dart';
 
-/// Adventure tower map screen inspired by the reference pyramid level grid.
+/// Adventure tower map screen with levels 1–96 plus unlockable expansion levels 97–200 (100 Diamonds).
 class AdventureScreen extends StatefulWidget {
   final PlayerProgress progress;
+  final DiamondState diamondState;
   final VoidCallback onBack;
   final ValueChanged<LevelConfig> onStartLevel;
+  final VoidCallback onUnlockExpansion;
 
   const AdventureScreen({
     super.key,
     required this.progress,
+    required this.diamondState,
     required this.onBack,
     required this.onStartLevel,
+    required this.onUnlockExpansion,
   });
 
   @override
@@ -28,12 +33,16 @@ class _AdventureScreenState extends State<AdventureScreen> {
   @override
   void initState() {
     super.initState();
-    _selectedLevel = widget.progress.unlockedLevel.clamp(1, kAdventureLevels.length);
+    final maxAllowed = widget.diamondState.adventurePackUnlocked
+        ? kTotalAdventureLevels
+        : kBaseAdventureLevels;
+    _selectedLevel = widget.progress.unlockedLevel.clamp(1, maxAllowed);
   }
 
   @override
   Widget build(BuildContext context) {
-    final completedAll = widget.progress.completedLevels.length >= kAdventureLevels.length;
+    final expansionUnlocked = widget.diamondState.adventurePackUnlocked;
+    final completedAll = widget.progress.completedLevels.length >= kTotalAdventureLevels;
     final selectedConfig = kAdventureLevels[_selectedLevel - 1];
 
     return SlateBlueBackdrop(
@@ -71,21 +80,28 @@ class _AdventureScreenState extends State<AdventureScreen> {
                         'Petualangan',
                         textAlign: TextAlign.center,
                         style: TextStyle(
-                          fontSize: 25,
+                          fontSize: 23,
                           fontWeight: FontWeight.w800,
                           color: Colors.white,
-                          letterSpacing: 0.5,
+                          letterSpacing: 0.4,
                         ),
                       ),
                     ),
-                    const SizedBox(width: 48),
+                    Padding(
+                      padding: const EdgeInsets.only(right: 12),
+                      child: DiamondBadge(
+                        count: widget.diamondState.diamonds,
+                        fontSize: 13.5,
+                        iconSize: 16,
+                      ),
+                    ),
                   ],
                 ),
               ),
             ),
           ),
 
-          // Scrollable trophy + pyramid level grid
+          // Scrollable trophy + pyramid level grid (1-96) + expansion pack (97-200)
           Expanded(
             child: LayoutBuilder(
               builder: (context, constraints) {
@@ -97,41 +113,37 @@ class _AdventureScreenState extends State<AdventureScreen> {
                   physics: const BouncingScrollPhysics(),
                   padding: EdgeInsets.symmetric(
                     horizontal: horizontalPadding,
-                    vertical: 20,
+                    vertical: 18,
                   ),
                   child: Column(
                     children: [
-                      // Trophy silhouette / golden unlocked trophy
                       Icon(
                         Icons.emoji_events_rounded,
-                        size: 74,
-                        color: completedAll
-                            ? AppColors.gold
-                            : const Color(0xFF1E2D59),
-                      ),
-                      const SizedBox(height: 8),
-                      const Text(
-                        'Taklukkan tiap level\ndan menangkan piala!',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w700,
-                          color: Colors.white,
-                          height: 1.35,
-                        ),
+                        size: 66,
+                        color: completedAll ? AppColors.gold : const Color(0xFF1E2D59),
                       ),
                       const SizedBox(height: 6),
-                      Text(
-                        'Selesai: ${widget.progress.completedLevels.length} / ${kAdventureLevels.length}',
+                      const Text(
+                        'Taklukkan tiap level & raih +10 💎 setiap menang!',
+                        textAlign: TextAlign.center,
                         style: TextStyle(
-                          fontSize: 12.5,
+                          fontSize: 14,
                           fontWeight: FontWeight.w700,
-                          color: Colors.white.withValues(alpha: 0.72),
+                          color: Colors.white,
                         ),
                       ),
-                      const SizedBox(height: 18),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Selesai: ${widget.progress.completedLevels.length} / ${expansionUnlocked ? kTotalAdventureLevels : kBaseAdventureLevels}',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: Colors.white.withValues(alpha: 0.75),
+                        ),
+                      ),
+                      const SizedBox(height: 16),
 
-                      // Pyramid grid built from structured kAdventureSilhouette
+                      // Base Pyramid grid (1–96)
                       Column(
                         mainAxisSize: MainAxisSize.min,
                         children: kAdventureSilhouette.map((rowSpec) {
@@ -169,8 +181,117 @@ class _AdventureScreenState extends State<AdventureScreen> {
                           );
                         }).toList(),
                       ),
-                      const SizedBox(height: 18),
-                      // Subtle target summary for selected level
+
+                      const SizedBox(height: 22),
+
+                      // Expansion Pack: Levels 97–200 (100 Diamonds)
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF21315F),
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(
+                            color: expansionUnlocked
+                                ? AppColors.gold.withValues(alpha: 0.7)
+                                : const Color(0xFF63E6FF).withValues(alpha: 0.45),
+                            width: 1.5,
+                          ),
+                        ),
+                        child: Column(
+                          children: [
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Icon(
+                                  expansionUnlocked
+                                      ? Icons.auto_awesome_rounded
+                                      : Icons.lock_rounded,
+                                  color: expansionUnlocked
+                                      ? AppColors.gold
+                                      : const Color(0xFF63E6FF),
+                                  size: 20,
+                                ),
+                                const SizedBox(width: 8),
+                                const Text(
+                                  'Ekspansi Level 97–200',
+                                  style: TextStyle(
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.w800,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 6),
+                            if (!expansionUnlocked) ...[
+                              Text(
+                                'Buka 104 level Master & Legenda baru secara permanen.',
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  color: Colors.white.withValues(alpha: 0.78),
+                                ),
+                              ),
+                              const SizedBox(height: 12),
+                              GlossyButton(
+                                baseColor: const Color(0xFF1DB3E6),
+                                bevelColor: const Color(0xFF0A739C),
+                                height: 46,
+                                borderRadius: 12,
+                                onPressed: widget.onUnlockExpansion,
+                                child: const Row(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    Icon(Icons.diamond_rounded,
+                                        color: Colors.white, size: 19),
+                                    SizedBox(width: 7),
+                                    Text(
+                                      'Buka dengan $kDiamondCostAdventureExpansion Diamond',
+                                      style: TextStyle(
+                                        fontSize: 15,
+                                        fontWeight: FontWeight.w800,
+                                        color: Colors.white,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ] else ...[
+                              const SizedBox(height: 6),
+                              Wrap(
+                                spacing: 2,
+                                runSpacing: 2,
+                                alignment: WrapAlignment.center,
+                                children: List.generate(
+                                  kTotalAdventureLevels - kBaseAdventureLevels,
+                                  (idx) {
+                                    final levelNum = kBaseAdventureLevels + 1 + idx;
+                                    final isUnlocked =
+                                        levelNum <= widget.progress.unlockedLevel;
+                                    final isCompleted = widget.progress.completedLevels
+                                        .contains(levelNum);
+                                    final isSelected = levelNum == _selectedLevel;
+
+                                    return _LevelTile(
+                                      size: tileSize.clamp(28.0, 36.0),
+                                      levelNumber: levelNum,
+                                      isUnlocked: isUnlocked,
+                                      isCompleted: isCompleted,
+                                      isSelected: isSelected,
+                                      onTap: isUnlocked
+                                          ? () => setState(() => _selectedLevel = levelNum)
+                                          : null,
+                                    );
+                                  },
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+
+                      const SizedBox(height: 14),
                       Container(
                         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                         decoration: BoxDecoration(
@@ -306,7 +427,8 @@ class _LevelTile extends StatelessWidget {
                 child: Text(
                   '$levelNumber',
                   style: TextStyle(
-                    fontSize: (size * 0.37).clamp(9.5, 13.0),
+                    fontSize: (levelNumber >= 100 ? size * 0.30 : size * 0.36)
+                        .clamp(8.5, 12.5),
                     fontWeight: FontWeight.w800,
                     color: textColor,
                     shadows: isSelected
@@ -322,7 +444,6 @@ class _LevelTile extends StatelessWidget {
                 ),
               ),
             ),
-            // Floating golden gem above the selected tile
             if (isSelected)
               Positioned(
                 top: -size * 0.38,
