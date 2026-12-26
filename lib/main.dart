@@ -118,9 +118,27 @@ class _OpenBlastShellState extends State<OpenBlastShell>
     final progress = await progressFuture;
     final vault = await vaultFuture;
     final settings = await settingsFuture;
-    final updatedProgress = _updateDailyStreak(progress);
+    // Merge rewarded levels from the signed vault so completed levels stay synced after reinstall.
+    final mergedCompleted = {...progress.completedLevels, ...vault.rewardedLevels};
+    final highestCompleted = mergedCompleted.isEmpty
+        ? 0
+        : mergedCompleted.reduce(max);
+    final maxAllowed = vault.adventurePackUnlocked
+        ? kTotalAdventureLevels
+        : kBaseAdventureLevels;
+    final mergedUnlocked = max(
+      progress.unlockedLevel,
+      min(maxAllowed, highestCompleted + 1),
+    );
+    var updatedProgress = _updateDailyStreak(
+      progress.copyWith(
+        completedLevels: mergedCompleted,
+        unlockedLevel: mergedUnlocked,
+      ),
+    );
     PlatformService.instance.setBgmEnabled(settings.bgmEnabled);
-    if (updatedProgress.lastPlayDate != progress.lastPlayDate) {
+    if (updatedProgress.lastPlayDate != progress.lastPlayDate ||
+        updatedProgress.completedLevels.length != progress.completedLevels.length) {
       await PlatformService.instance.saveProgress(updatedProgress);
     }
 
@@ -135,13 +153,8 @@ class _OpenBlastShellState extends State<OpenBlastShell>
 
     if (vault.tamperedDetected) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-              'Perubahan tidak sah pada brankas diamond terdeteksi & dipulihkan.',
-            ),
-          ),
+        _showMessage(
+          'Perubahan tidak sah pada brankas diamond terdeteksi & dipulihkan.',
         );
       });
     }
@@ -477,18 +490,19 @@ class _OpenBlastShellState extends State<OpenBlastShell>
       maxCombo: max(_progress.maxCombo, result.newCombo),
     );
 
-    // Award diamonds into the encrypted & signed native DiamondVault.
-    if (result.diamondsEarned > 0) {
-      final vault = await PlatformService.instance.earnDiamonds(result.diamondsEarned);
-      if (mounted) {
-        setState(() => _diamondState = vault);
-      }
-    }
-
     if (result.isLevelComplete && _engine.currentLevel != null) {
       final lvl = _engine.currentLevel!.levelNumber;
-      final completed = {...updated.completedLevels, lvl};
-      final maxReachable = _diamondState.adventurePackUnlocked
+      final claim = await PlatformService.instance.claimAdventureReward(
+        lvl,
+        kDiamondRewardAdventure,
+      );
+      final awardedAmount = claim.awarded ? kDiamondRewardAdventure : 0;
+      final completed = {
+        ...updated.completedLevels,
+        ...claim.state.rewardedLevels,
+        lvl,
+      };
+      final maxReachable = claim.state.adventurePackUnlocked
           ? kTotalAdventureLevels
           : kBaseAdventureLevels;
       final nextUnlocked = min(
@@ -504,12 +518,24 @@ class _OpenBlastShellState extends State<OpenBlastShell>
       PlatformService.instance.playSfx('win', enabled: _settings.soundEnabled);
       if (!mounted) return;
       setState(() {
+        _diamondState = claim.state;
         _progress = updated;
-        _lastResultDiamondsEarned = result.diamondsEarned;
+        _lastResultDiamondsEarned = awardedAmount;
         _route = AppRoute.levelComplete;
       });
       PlatformService.instance.saveProgress(updated);
+      if (!claim.awarded) {
+        _showMessage('Hadiah diamond level ini sudah pernah diklaim.');
+      }
       return;
+    }
+
+    // Award diamonds for non-Adventure modes (Classic 10,000-point milestones).
+    if (result.diamondsEarned > 0) {
+      final vault = await PlatformService.instance.earnDiamonds(result.diamondsEarned);
+      if (mounted) {
+        setState(() => _diamondState = vault);
+      }
     }
 
     if (result.isGameOver) {

@@ -33,6 +33,7 @@ class DiamondVault(private val context: Context) {
         val diamonds: Int = 0,
         val blitzUnlocked: Boolean = false,
         val adventurePackUnlocked: Boolean = false,
+        val rewardedLevels: Set<Int> = emptySet(),
         val updatedAt: Long = 0L,
         val tamperedDetected: Boolean = false,
     )
@@ -52,11 +53,13 @@ class DiamondVault(private val context: Context) {
 
     private fun encryptAndSign(state: VaultState): String {
         val nonce = ByteArray(12).also { SecureRandom().nextBytes(it) }
+        val rewardedCsv = state.rewardedLevels.sorted().joinToString(",")
         val payload = JSONObject().apply {
-            put("v", 1)
+            put("v", 2)
             put("diamonds", state.diamonds.coerceAtLeast(0))
             put("blitz", state.blitzUnlocked)
             put("advPack", state.adventurePackUnlocked)
+            put("rewarded", rewardedCsv)
             put("ts", state.updatedAt)
         }.toString().toByteArray(Charsets.UTF_8)
 
@@ -109,10 +112,17 @@ class DiamondVault(private val context: Context) {
             val plain = cipher.doFinal(ciphertext)
             val json = JSONObject(String(plain, Charsets.UTF_8))
 
+            val rewardedSet = json.optString("rewarded", "")
+                .split(",")
+                .mapNotNull { it.trim().toIntOrNull() }
+                .filter { it in 1..200 }
+                .toSet()
+
             VaultState(
                 diamonds = json.optInt("diamonds", 0).coerceAtLeast(0),
                 blitzUnlocked = json.optBoolean("blitz", false),
                 adventurePackUnlocked = json.optBoolean("advPack", false),
+                rewardedLevels = rewardedSet,
                 updatedAt = json.optLong("ts", 0L),
             )
         } catch (_: Throwable) {
@@ -224,6 +234,7 @@ class DiamondVault(private val context: Context) {
             "diamonds" to state.diamonds,
             "blitzUnlocked" to state.blitzUnlocked,
             "adventurePackUnlocked" to state.adventurePackUnlocked,
+            "rewardedLevels" to state.rewardedLevels.sorted().joinToString(","),
             "tamperedDetected" to state.tamperedDetected,
         )
     }

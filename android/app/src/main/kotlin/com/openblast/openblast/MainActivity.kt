@@ -42,6 +42,23 @@ class MainActivity : FlutterActivity() {
                         result.success(vault.toMap(updated))
                     }
 
+                    "claimAdventureReward" -> {
+                        val levelNumber = call.argument<Int>("levelNumber") ?: 0
+                        val amount = (call.argument<Int>("amount") ?: 10).coerceIn(0, 100)
+                        val current = vault.load()
+                        if (levelNumber in 1..200 && !current.rewardedLevels.contains(levelNumber)) {
+                            val updated = vault.save(
+                                current.copy(
+                                    diamonds = current.diamonds + amount,
+                                    rewardedLevels = current.rewardedLevels + levelNumber,
+                                )
+                            )
+                            result.success(mapOf("awarded" to true) + vault.toMap(updated))
+                        } else {
+                            result.success(mapOf("awarded" to false) + vault.toMap(current))
+                        }
+                    }
+
                     "spendDiamonds" -> {
                         val amount = (call.argument<Int>("amount") ?: 0).coerceAtLeast(0)
                         val unlockType = call.argument<String>("unlockType") ?: ""

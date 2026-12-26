@@ -23,7 +23,7 @@ Cara memasang:
 
 - **Mode Klasik:** Bermain tanpa batas untuk mengejar skor tertinggi, kombo beruntun, dan **+10 Diamond** setiap kelipatan **10.000 poin** (10.000, 20.000, dst.).
 - **Mode Petualangan (200 Level):**
-  - Level **1–96** tersedia langsung, dengan hadiah **+10 Diamond** setiap menyelesaikan satu level.
+  - Level **1–96** tersedia langsung, dengan hadiah **+10 Diamond** **satu kali per level** (disegel di brankas terenkripsi agar tidak bisa di-*farm* ulang lewat reset atau *reinstall*).
   - Ekspansi **Level 97–200** (Master & Legenda) bisa dibuka permanen seharga **100 Diamond**.
 - **Mode Ledakan (Baru — 50 Diamond):** Mode arcade seru dengan **bom waktu** yang menghitung mundur tiap langkah; bersihkan baris/kolom bom untuk menjinakkannya dan raih bonus **+120 poin**.
 - **Revive di Semua Mode (5 Diamond):** Kehabisan ruang atau bom meledak? Gunakan **5 Diamond** untuk membersihkan area tengah 4×4, memperpanjang bom tersisa, dan lanjut bermain.

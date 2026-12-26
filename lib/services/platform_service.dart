@@ -35,16 +35,27 @@ class PlatformService {
     }
   }
 
+  DiamondState _parseVault(Map<String, dynamic>? raw) {
+    if (raw == null) return const DiamondState();
+    final rewardedSet = (raw['rewardedLevels'] as String? ?? '')
+        .split(',')
+        .where((s) => s.isNotEmpty)
+        .map(int.tryParse)
+        .whereType<int>()
+        .toSet();
+    return DiamondState(
+      diamonds: (raw['diamonds'] as int?) ?? 0,
+      blitzUnlocked: (raw['blitzUnlocked'] as bool?) ?? false,
+      adventurePackUnlocked: (raw['adventurePackUnlocked'] as bool?) ?? false,
+      rewardedLevels: rewardedSet,
+      tamperedDetected: (raw['tamperedDetected'] as bool?) ?? false,
+    );
+  }
+
   Future<DiamondState> loadVault() async {
     try {
       final raw = await _channel.invokeMapMethod<String, dynamic>('loadVault');
-      if (raw == null) return const DiamondState();
-      return DiamondState(
-        diamonds: (raw['diamonds'] as int?) ?? 0,
-        blitzUnlocked: (raw['blitzUnlocked'] as bool?) ?? false,
-        adventurePackUnlocked: (raw['adventurePackUnlocked'] as bool?) ?? false,
-        tamperedDetected: (raw['tamperedDetected'] as bool?) ?? false,
-      );
+      return _parseVault(raw);
     } catch (_) {
       return const DiamondState();
     }
@@ -55,15 +66,33 @@ class PlatformService {
       final raw = await _channel.invokeMapMethod<String, dynamic>('earnDiamonds', {
         'amount': amount,
       });
-      if (raw == null) return const DiamondState();
-      return DiamondState(
-        diamonds: (raw['diamonds'] as int?) ?? 0,
-        blitzUnlocked: (raw['blitzUnlocked'] as bool?) ?? false,
-        adventurePackUnlocked: (raw['adventurePackUnlocked'] as bool?) ?? false,
-        tamperedDetected: (raw['tamperedDetected'] as bool?) ?? false,
-      );
+      return _parseVault(raw);
     } catch (_) {
       return const DiamondState();
+    }
+  }
+
+  Future<({bool awarded, DiamondState state})> claimAdventureReward(
+    int levelNumber,
+    int amount,
+  ) async {
+    try {
+      final raw = await _channel.invokeMapMethod<String, dynamic>(
+        'claimAdventureReward',
+        {
+          'levelNumber': levelNumber,
+          'amount': amount,
+        },
+      );
+      if (raw == null) {
+        return (awarded: false, state: const DiamondState());
+      }
+      return (
+        awarded: (raw['awarded'] as bool?) ?? false,
+        state: _parseVault(raw),
+      );
+    } catch (_) {
+      return (awarded: false, state: const DiamondState());
     }
   }
 
@@ -81,12 +110,7 @@ class PlatformService {
       }
       return (
         ok: (raw['ok'] as bool?) ?? false,
-        state: DiamondState(
-          diamonds: (raw['diamonds'] as int?) ?? 0,
-          blitzUnlocked: (raw['blitzUnlocked'] as bool?) ?? false,
-          adventurePackUnlocked: (raw['adventurePackUnlocked'] as bool?) ?? false,
-          tamperedDetected: (raw['tamperedDetected'] as bool?) ?? false,
-        ),
+        state: _parseVault(raw),
       );
     } catch (_) {
       return (ok: false, state: const DiamondState());
