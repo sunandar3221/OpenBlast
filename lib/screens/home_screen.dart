@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import '../data/game_data.dart';
 import '../models/game_models.dart';
+import '../services/app_localizations.dart';
 import '../widgets/backgrounds.dart';
 import '../widgets/diamond_badge.dart';
 import '../widgets/glossy_button.dart';
@@ -8,6 +9,7 @@ import '../widgets/openblast_logo.dart';
 
 /// Main title screen inspired by the royal blue home layout reference.
 class HomeScreen extends StatelessWidget {
+  final AppStrings strings;
   final PlayerProgress progress;
   final DiamondState diamondState;
   final VoidCallback onOpenSettings;
@@ -15,11 +17,25 @@ class HomeScreen extends StatelessWidget {
 
   const HomeScreen({
     super.key,
+    required this.strings,
     required this.progress,
     required this.diamondState,
     required this.onOpenSettings,
     required this.onSelectAction,
   });
+
+  String _labelForAction(HomeActionType action) {
+    switch (action) {
+      case HomeActionType.adventure:
+        return strings.menuAdventure;
+      case HomeActionType.classic:
+        return strings.menuClassic;
+      case HomeActionType.blitz:
+        return strings.menuBlitz;
+      case HomeActionType.achievements:
+        return strings.menuAchievements;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -52,8 +68,7 @@ class HomeScreen extends StatelessWidget {
                 ),
               ),
               const Spacer(flex: 2),
-              // 3D colorful OpenBlast logo
-              const OpenBlastLogo(),
+              OpenBlastLogo(subtitle: strings.logoSubtitle),
               if (progress.dailyStreak > 0) ...[
                 const SizedBox(height: 16),
                 Container(
@@ -76,7 +91,7 @@ class HomeScreen extends StatelessWidget {
                       ),
                       const SizedBox(width: 6),
                       Text(
-                        'Runtun Harian: ${progress.dailyStreak}',
+                        strings.dailyStreak(progress.dailyStreak),
                         style: const TextStyle(
                           fontSize: 13.5,
                           fontWeight: FontWeight.w800,
@@ -88,9 +103,8 @@ class HomeScreen extends StatelessWidget {
                 ),
               ],
               const Spacer(flex: 3),
-              // Bottom stack of glossy 3D action buttons driven by kHomeMenuItems
               ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 280),
+                constraints: const BoxConstraints(maxWidth: 286),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: kHomeMenuItems.map((item) {
@@ -126,14 +140,14 @@ class HomeScreen extends StatelessWidget {
                               const SizedBox(width: 10),
                               Flexible(
                                 child: Text(
-                                  item.label,
+                                  _labelForAction(item.action),
                                   overflow: TextOverflow.ellipsis,
                                   style: const TextStyle(
-                                    fontSize: 20,
+                                    fontSize: 19,
                                     fontWeight: FontWeight.w800,
                                     fontStyle: FontStyle.italic,
                                     color: Colors.white,
-                                    letterSpacing: 0.3,
+                                    letterSpacing: 0.2,
                                   ),
                                 ),
                               ),

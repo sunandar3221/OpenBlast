@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import '../data/game_data.dart';
 import '../models/game_models.dart';
+import '../services/app_localizations.dart';
 import '../services/platform_service.dart';
 import '../theme/app_theme.dart';
 import 'glossy_button.dart';
@@ -27,7 +28,7 @@ class TerracottaModal extends StatelessWidget {
   Widget build(BuildContext context) {
     return Dialog(
       backgroundColor: Colors.transparent,
-      insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
+      insetPadding: const EdgeInsets.symmetric(horizontal: 22, vertical: 20),
       child: ConstrainedBox(
         constraints: BoxConstraints(maxWidth: maxWidth),
         child: Container(
@@ -46,7 +47,6 @@ class TerracottaModal extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              // Modal header with title and X close icon
               Padding(
                 padding: const EdgeInsets.fromLTRB(12, 0, 4, 8),
                 child: Row(
@@ -56,11 +56,12 @@ class TerracottaModal extends StatelessWidget {
                       child: Text(
                         title,
                         textAlign: TextAlign.center,
+                        overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
-                          fontSize: 23,
+                          fontSize: 22,
                           fontWeight: FontWeight.w800,
                           color: AppColors.modalTitle,
-                          letterSpacing: 0.4,
+                          letterSpacing: 0.3,
                         ),
                       ),
                     ),
@@ -79,7 +80,6 @@ class TerracottaModal extends StatelessWidget {
                   ],
                 ),
               ),
-              // Inner darker terracotta body
               Container(
                 width: double.infinity,
                 decoration: BoxDecoration(
@@ -90,7 +90,7 @@ class TerracottaModal extends StatelessWidget {
                     width: 1.5,
                   ),
                 ),
-                padding: const EdgeInsets.fromLTRB(18, 20, 18, 20),
+                padding: const EdgeInsets.fromLTRB(18, 18, 18, 18),
                 child: child,
               ),
             ],
@@ -101,22 +101,26 @@ class TerracottaModal extends StatelessWidget {
   }
 }
 
-/// Settings modal matching the layout of the reference Settings popup.
+/// Settings modal matching the reference layout with Language picker & GitHub repo link.
 class SettingsDialog extends StatefulWidget {
+  final AppStrings strings;
   final GameSettings settings;
   final ValueChanged<GameSettings> onSettingsChanged;
   final VoidCallback onOpenAchievements;
   final VoidCallback onOpenMoreSettings;
+  final VoidCallback onOpenLanguagePicker;
   final bool inGameplay;
   final VoidCallback? onRestart;
   final VoidCallback? onGoHome;
 
   const SettingsDialog({
     super.key,
+    required this.strings,
     required this.settings,
     required this.onSettingsChanged,
     required this.onOpenAchievements,
     required this.onOpenMoreSettings,
+    required this.onOpenLanguagePicker,
     this.inGameplay = false,
     this.onRestart,
     this.onGoHome,
@@ -147,19 +151,19 @@ class _SettingsDialogState extends State<SettingsDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final s = widget.strings;
     return TerracottaModal(
-      title: 'Pengaturan',
+      title: s.settingsTitle,
       onClose: () => Navigator.of(context).pop(),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          // Top row: Sound & BGM icon toggles
           Row(
             children: [
               Expanded(
                 child: _ToggleTile(
                   icon: Icons.volume_up_rounded,
-                  label: 'Suara',
+                  label: s.sound,
                   enabled: _local.soundEnabled,
                   onTap: _toggleSound,
                 ),
@@ -167,75 +171,111 @@ class _SettingsDialogState extends State<SettingsDialog> {
               Expanded(
                 child: _ToggleTile(
                   icon: Icons.music_note_rounded,
-                  label: 'Musik',
+                  label: s.music,
                   enabled: _local.bgmEnabled,
                   onTap: _toggleBgm,
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 14),
           const Divider(color: Color(0xFF7D4335), thickness: 1.5, height: 1),
-          const SizedBox(height: 18),
-          // Achievements button
+          const SizedBox(height: 14),
+          // Language picker button
+          GlossyButton(
+            baseColor: AppColors.cyanBtn,
+            bevelColor: AppColors.cyanBtnBevel,
+            height: 46,
+            borderRadius: 12,
+            onPressed: () {
+              Navigator.of(context).pop();
+              widget.onOpenLanguagePicker();
+            },
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  const Icon(Icons.language_rounded, color: Colors.white, size: 22),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text(
+                      '${s.language}: ${s.currentLanguageLabel}',
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 15.5,
+                        fontWeight: FontWeight.w800,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 10),
           GlossyButton(
             baseColor: AppColors.greenBtn,
             bevelColor: AppColors.greenBtnBevel,
-            height: 50,
+            height: 48,
             borderRadius: 12,
             onPressed: () {
               Navigator.of(context).pop();
               widget.onOpenAchievements();
             },
-            child: const Row(
+            child: Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Icon(Icons.workspace_premium_rounded, color: Colors.white, size: 24),
-                SizedBox(width: 10),
-                Text(
-                  'Pencapaian',
-                  style: TextStyle(
-                    fontSize: 19,
-                    fontWeight: FontWeight.w800,
-                    color: Colors.white,
+                const Icon(Icons.workspace_premium_rounded, color: Colors.white, size: 23),
+                const SizedBox(width: 8),
+                Flexible(
+                  child: Text(
+                    s.achievementsTitle,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w800,
+                      color: Colors.white,
+                    ),
                   ),
                 ),
               ],
             ),
           ),
-          const SizedBox(height: 12),
-          // More Settings button
+          const SizedBox(height: 10),
           GlossyButton(
             baseColor: AppColors.greenBtn,
             bevelColor: AppColors.greenBtnBevel,
-            height: 50,
+            height: 48,
             borderRadius: 12,
             onPressed: () {
               Navigator.of(context).pop();
               widget.onOpenMoreSettings();
             },
-            child: const Row(
+            child: Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Icon(Icons.settings_rounded, color: Colors.white, size: 23),
-                SizedBox(width: 10),
-                Text(
-                  'Opsi Lainnya',
-                  style: TextStyle(
-                    fontSize: 19,
-                    fontWeight: FontWeight.w800,
-                    color: Colors.white,
+                const Icon(Icons.settings_rounded, color: Colors.white, size: 22),
+                const SizedBox(width: 8),
+                Flexible(
+                  child: Text(
+                    s.moreSettings,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w800,
+                      color: Colors.white,
+                    ),
                   ),
                 ),
               ],
             ),
           ),
-          const SizedBox(height: 12),
-          // GitHub repository link button
+          const SizedBox(height: 10),
           GlossyButton(
             baseColor: const Color(0xFF2D333B),
             bevelColor: const Color(0xFF1B1F24),
-            height: 46,
+            height: 44,
             borderRadius: 12,
             onPressed: () async {
               final opened = await PlatformService.instance.openUrl(kGitHubRepoUrl);
@@ -246,33 +286,35 @@ class _SettingsDialogState extends State<SettingsDialog> {
                 ScaffoldMessenger.of(context)
                   ..clearSnackBars()
                   ..showSnackBar(
-                    const SnackBar(
+                    SnackBar(
                       behavior: SnackBarBehavior.floating,
-                      duration: Duration(milliseconds: 2200),
-                      content: Text('Tautan GitHub disalin: github.com/sunandar3221/OpenBlast'),
+                      duration: const Duration(milliseconds: 2200),
+                      content: Text(s.githubCopied),
                     ),
                   );
               }
             },
-            child: const Row(
+            child: Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Icon(Icons.code_rounded, color: Colors.white, size: 21),
-                SizedBox(width: 8),
-                Text(
-                  'Repo GitHub',
-                  style: TextStyle(
-                    fontSize: 16.5,
-                    fontWeight: FontWeight.w800,
-                    color: Colors.white,
+                const Icon(Icons.code_rounded, color: Colors.white, size: 20),
+                const SizedBox(width: 8),
+                Flexible(
+                  child: Text(
+                    s.githubRepo,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w800,
+                      color: Colors.white,
+                    ),
                   ),
                 ),
               ],
             ),
           ),
-          // Optional gameplay quick actions
           if (widget.inGameplay) ...[
-            const SizedBox(height: 14),
+            const SizedBox(height: 12),
             Row(
               children: [
                 Expanded(
@@ -285,20 +327,26 @@ class _SettingsDialogState extends State<SettingsDialog> {
                       Navigator.of(context).pop();
                       widget.onRestart?.call();
                     },
-                    child: const Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(Icons.refresh_rounded, color: Colors.white, size: 20),
-                        SizedBox(width: 6),
-                        Text(
-                          'Ulangi',
-                          style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w800,
-                            color: Colors.white,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 6),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          const Icon(Icons.refresh_rounded, color: Colors.white, size: 19),
+                          const SizedBox(width: 5),
+                          Flexible(
+                            child: Text(
+                              s.restart,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w800,
+                                color: Colors.white,
+                              ),
+                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -313,20 +361,26 @@ class _SettingsDialogState extends State<SettingsDialog> {
                       Navigator.of(context).pop();
                       widget.onGoHome?.call();
                     },
-                    child: const Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(Icons.home_rounded, color: Colors.white, size: 20),
-                        SizedBox(width: 6),
-                        Text(
-                          'Beranda',
-                          style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w800,
-                            color: Colors.white,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 6),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          const Icon(Icons.home_rounded, color: Colors.white, size: 19),
+                          const SizedBox(width: 5),
+                          Flexible(
+                            child: Text(
+                              s.home,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w800,
+                                color: Colors.white,
+                              ),
+                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -334,6 +388,109 @@ class _SettingsDialogState extends State<SettingsDialog> {
             ),
           ],
         ],
+      ),
+    );
+  }
+}
+
+/// Scrollable language picker dialog supporting Auto (default) + 11 languages.
+class LanguageDialog extends StatelessWidget {
+  final AppStrings strings;
+  final AppLanguage currentSelected;
+  final ValueChanged<AppLanguage> onSelectLanguage;
+
+  const LanguageDialog({
+    super.key,
+    required this.strings,
+    required this.currentSelected,
+    required this.onSelectLanguage,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final resolvedAuto = resolveAppLanguage(AppLanguage.auto);
+
+    return TerracottaModal(
+      title: strings.languageTitle,
+      maxWidth: 350,
+      onClose: () => Navigator.of(context).pop(),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxHeight: 370),
+        child: ListView.separated(
+          shrinkWrap: true,
+          itemCount: AppLanguage.values.length,
+          separatorBuilder: (_, _) => const SizedBox(height: 8),
+          itemBuilder: (context, index) {
+            final lang = AppLanguage.values[index];
+            final selected = lang == currentSelected;
+            final title = lang == AppLanguage.auto
+                ? '${lang.nativeName} (${resolvedAuto.nativeName})'
+                : lang.nativeName;
+
+            return GestureDetector(
+              onTap: () {
+                onSelectLanguage(lang);
+                Navigator.of(context).pop();
+              },
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+                decoration: BoxDecoration(
+                  color: selected
+                      ? const Color(0xFF6B3D32)
+                      : AppColors.modalPanel.withValues(alpha: 0.8),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: selected ? AppColors.gold : Colors.white12,
+                    width: selected ? 1.8 : 1.0,
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      lang == AppLanguage.auto
+                          ? Icons.phonelink_setup_rounded
+                          : Icons.language_rounded,
+                      color: selected ? AppColors.gold : Colors.white70,
+                      size: 20,
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            title,
+                            style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w800,
+                              color: selected ? Colors.white : Colors.white.withValues(alpha: 0.9),
+                            ),
+                          ),
+                          if (lang == AppLanguage.auto) ...[
+                            const SizedBox(height: 2),
+                            Text(
+                              strings.languageAutoDesc,
+                              style: const TextStyle(
+                                fontSize: 11.5,
+                                color: Colors.white60,
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                    if (selected)
+                      const Icon(
+                        Icons.check_circle_rounded,
+                        color: AppColors.gold,
+                        size: 22,
+                      ),
+                  ],
+                ),
+              ),
+            );
+          },
+        ),
       ),
     );
   }
@@ -385,6 +542,7 @@ class _ToggleTile extends StatelessWidget {
           const SizedBox(height: 6),
           Text(
             label,
+            overflow: TextOverflow.ellipsis,
             style: const TextStyle(
               fontSize: 14,
               fontWeight: FontWeight.w700,
@@ -399,9 +557,14 @@ class _ToggleTile extends StatelessWidget {
 
 /// Medals & Achievements dialog driven by structured kAchievements array.
 class AchievementsDialog extends StatelessWidget {
+  final AppStrings strings;
   final PlayerProgress progress;
 
-  const AchievementsDialog({super.key, required this.progress});
+  const AchievementsDialog({
+    super.key,
+    required this.strings,
+    required this.progress,
+  });
 
   int _currentMetric(String key) {
     switch (key) {
@@ -443,12 +606,13 @@ class AchievementsDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final s = strings;
     final unlockedCount = kAchievements
         .where((a) => _currentMetric(a.metricKey) >= a.targetValue)
         .length;
 
     return TerracottaModal(
-      title: 'Pencapaian',
+      title: s.achievementsTitle,
       maxWidth: 360,
       onClose: () => Navigator.of(context).pop(),
       child: Column(
@@ -464,17 +628,17 @@ class AchievementsDialog extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Text(
-                  'Terbuka: $unlockedCount / ${kAchievements.length}',
+                  s.unlockedProgress(unlockedCount, kAchievements.length),
                   style: const TextStyle(
-                    fontSize: 14,
+                    fontSize: 13.5,
                     fontWeight: FontWeight.w800,
                     color: AppColors.gold,
                   ),
                 ),
                 Text(
-                  'Streak: ${progress.dailyStreak} hari',
+                  s.streakDays(progress.dailyStreak),
                   style: const TextStyle(
-                    fontSize: 13,
+                    fontSize: 12.5,
                     fontWeight: FontWeight.w700,
                     color: Colors.white70,
                   ),
@@ -530,16 +694,16 @@ class AchievementsDialog extends StatelessWidget {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              item.title,
+                              s.achievementTitle(item.id),
                               style: TextStyle(
-                                fontSize: 14.5,
+                                fontSize: 14,
                                 fontWeight: FontWeight.w800,
                                 color: unlocked ? Colors.white : Colors.white70,
                               ),
                             ),
                             const SizedBox(height: 2),
                             Text(
-                              item.description,
+                              s.achievementDesc(item.id),
                               style: const TextStyle(
                                 fontSize: 11.5,
                                 color: Colors.white60,
@@ -583,12 +747,14 @@ class AchievementsDialog extends StatelessWidget {
 
 /// Secondary options dialog (Vibration toggle, Reset progress, App info).
 class MoreSettingsDialog extends StatefulWidget {
+  final AppStrings strings;
   final GameSettings settings;
   final ValueChanged<GameSettings> onSettingsChanged;
   final VoidCallback onResetProgress;
 
   const MoreSettingsDialog({
     super.key,
+    required this.strings,
     required this.settings,
     required this.onSettingsChanged,
     required this.onResetProgress,
@@ -610,8 +776,9 @@ class _MoreSettingsDialogState extends State<MoreSettingsDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final s = widget.strings;
     return TerracottaModal(
-      title: 'Opsi Lainnya',
+      title: s.moreSettingsTitle,
       onClose: () => Navigator.of(context).pop(),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -625,19 +792,24 @@ class _MoreSettingsDialogState extends State<MoreSettingsDialog> {
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                const Row(
-                  children: [
-                    Icon(Icons.vibration_rounded, color: Colors.white, size: 22),
-                    SizedBox(width: 10),
-                    Text(
-                      'Getaran (Haptik)',
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700,
-                        color: Colors.white,
+                Expanded(
+                  child: Row(
+                    children: [
+                      const Icon(Icons.vibration_rounded, color: Colors.white, size: 22),
+                      const SizedBox(width: 10),
+                      Flexible(
+                        child: Text(
+                          s.vibration,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 15.5,
+                            fontWeight: FontWeight.w700,
+                            color: Colors.white,
+                          ),
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
                 Switch(
                   value: _local.hapticsEnabled,
@@ -659,10 +831,10 @@ class _MoreSettingsDialogState extends State<MoreSettingsDialog> {
               color: AppColors.modalPanel,
               borderRadius: BorderRadius.circular(12),
             ),
-            child: const Column(
+            child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
+                const Text(
                   'OpenBlast v1.0.0',
                   style: TextStyle(
                     fontSize: 15,
@@ -670,10 +842,10 @@ class _MoreSettingsDialogState extends State<MoreSettingsDialog> {
                     color: Colors.white,
                   ),
                 ),
-                SizedBox(height: 4),
+                const SizedBox(height: 4),
                 Text(
-                  'Susun blok di papan 8×8, bersihkan baris dan kolom untuk kombo tinggi. Tanpa iklan & bisa dimainkan offline.',
-                  style: TextStyle(
+                  s.aboutDescription,
+                  style: const TextStyle(
                     fontSize: 12.5,
                     color: Colors.white70,
                     height: 1.35,
@@ -690,10 +862,11 @@ class _MoreSettingsDialogState extends State<MoreSettingsDialog> {
               height: 46,
               borderRadius: 12,
               onPressed: () => setState(() => _confirmingReset = true),
-              child: const Text(
-                'Reset Semua Progres',
-                style: TextStyle(
-                  fontSize: 16,
+              child: Text(
+                s.resetAllProgress,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 15.5,
                   fontWeight: FontWeight.w800,
                   color: Colors.white,
                 ),
@@ -702,10 +875,10 @@ class _MoreSettingsDialogState extends State<MoreSettingsDialog> {
           else
             Column(
               children: [
-                const Text(
-                  'Hapus skor terbaik, level, dan pencapaian?',
+                Text(
+                  s.resetConfirmQuestion,
                   textAlign: TextAlign.center,
-                  style: TextStyle(
+                  style: const TextStyle(
                     fontSize: 13.5,
                     fontWeight: FontWeight.w700,
                     color: AppColors.gold,
@@ -721,9 +894,10 @@ class _MoreSettingsDialogState extends State<MoreSettingsDialog> {
                         height: 42,
                         borderRadius: 10,
                         onPressed: () => setState(() => _confirmingReset = false),
-                        child: const Text(
-                          'Batal',
-                          style: TextStyle(
+                        child: Text(
+                          s.cancel,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
                             fontSize: 15,
                             fontWeight: FontWeight.w800,
                             color: Colors.white,
@@ -742,9 +916,10 @@ class _MoreSettingsDialogState extends State<MoreSettingsDialog> {
                           widget.onResetProgress();
                           Navigator.of(context).pop();
                         },
-                        child: const Text(
-                          'Ya, Hapus',
-                          style: TextStyle(
+                        child: Text(
+                          s.confirmDelete,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
                             fontSize: 15,
                             fontWeight: FontWeight.w800,
                             color: Colors.white,

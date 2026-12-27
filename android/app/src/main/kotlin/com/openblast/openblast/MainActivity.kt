@@ -111,6 +111,7 @@ class MainActivity : FlutterActivity() {
                                 "soundEnabled" to prefs.getBoolean("soundEnabled", true),
                                 "bgmEnabled" to prefs.getBoolean("bgmEnabled", true),
                                 "hapticsEnabled" to prefs.getBoolean("hapticsEnabled", true),
+                                "languageCode" to (prefs.getString("languageCode", "auto") ?: "auto"),
                             )
                         )
                     }
@@ -120,6 +121,7 @@ class MainActivity : FlutterActivity() {
                             .putBoolean("soundEnabled", call.argument<Boolean>("soundEnabled") ?: true)
                             .putBoolean("bgmEnabled", call.argument<Boolean>("bgmEnabled") ?: true)
                             .putBoolean("hapticsEnabled", call.argument<Boolean>("hapticsEnabled") ?: true)
+                            .putString("languageCode", call.argument<String>("languageCode") ?: "auto")
                             .apply()
                         result.success(null)
                     }

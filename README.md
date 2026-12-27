@@ -32,6 +32,7 @@ Cara memasang:
 - **Drag & Drop Halus:** Potongan balok terangkat di atas jari lengkap dengan *ghost preview* dan sorotan baris/kolom yang akan terhapus.
 - **Navigasi Gestur Android (Back):** Mendukung tombol kembali dan gestur *swipe back* Android (`PopScope` & `enableOnBackInvokedCallback`).
 - **Layar Loading:** Menampilkan identitas **OpenBlast**, indikator loading berputar, dan kredit **Developer Sunandar3221** (±4,8 detik).
+- **Multi-Bahasa (11 Bahasa + Auto):** Default **Auto** mengikuti bahasa HP secara otomatis. Mendukung **Inggris**, **Indonesia**, **Prancis**, **Spanyol**, **Korea**, **Jepang**, **Mandarin (Sederhana & Tradisional)**, **Hindi**, **Rusia**, dan **Jerman**—bisa diganti kapan saja di menu **Pengaturan → Bahasa**.
 - **Pengaturan, Audio, Pencapaian & Repo GitHub:** Sakelar suara/musik sintetis native (`AudioTrack`), getaran haptik, tombol tautan langsung **Repo GitHub**, 8 medali pencapaian, dan penyimpanan progres lokal.
 
 ---

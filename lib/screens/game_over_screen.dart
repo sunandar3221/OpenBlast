@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import '../data/game_data.dart';
+import '../services/app_localizations.dart';
 import '../theme/app_theme.dart';
 import '../widgets/backgrounds.dart';
 import '../widgets/diamond_badge.dart';
@@ -7,6 +8,7 @@ import '../widgets/glossy_button.dart';
 
 /// Game Over / Level Complete screen with Revive (5 Diamonds) option and earned Diamond badge.
 class ResultScreen extends StatelessWidget {
+  final AppStrings strings;
   final bool isLevelComplete;
   final int? levelNumber;
   final int score;
@@ -20,6 +22,7 @@ class ResultScreen extends StatelessWidget {
 
   const ResultScreen({
     super.key,
+    required this.strings,
     required this.isLevelComplete,
     this.levelNumber,
     required this.score,
@@ -35,17 +38,16 @@ class ResultScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final title = isLevelComplete
-        ? 'Level ${levelNumber ?? 1} Selesai!'
-        : 'Permainan Selesai';
+        ? strings.levelCompleteTitle(levelNumber ?? 1)
+        : strings.gameOverTitle;
     final canRevive = !isLevelComplete && onRevive != null && diamonds >= kDiamondCostRevive;
 
     return RoyalBlueBackdrop(
       child: SafeArea(
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 34),
+          padding: const EdgeInsets.symmetric(horizontal: 28),
           child: Column(
             children: [
-              // Top-right current diamond balance
               Align(
                 alignment: Alignment.topRight,
                 child: Padding(
@@ -58,7 +60,7 @@ class ResultScreen extends StatelessWidget {
                 title,
                 textAlign: TextAlign.center,
                 style: const TextStyle(
-                  fontSize: 38,
+                  fontSize: 36,
                   fontWeight: FontWeight.w900,
                   color: AppColors.cyanText,
                   height: 1.08,
@@ -98,7 +100,7 @@ class ResultScreen extends StatelessWidget {
                           color: Color(0xFF63E6FF), size: 18),
                       const SizedBox(width: 6),
                       Text(
-                        '+$diamondsEarned Diamond!',
+                        strings.diamondEarnedToast(diamondsEarned),
                         style: const TextStyle(
                           fontSize: 15,
                           fontWeight: FontWeight.w800,
@@ -110,9 +112,9 @@ class ResultScreen extends StatelessWidget {
                 ),
               ],
               const SizedBox(height: 28),
-              const Text(
-                'Skor',
-                style: TextStyle(
+              Text(
+                strings.scoreLabel,
+                style: const TextStyle(
                   fontSize: 18,
                   fontWeight: FontWeight.w700,
                   color: AppColors.cyanText,
@@ -132,9 +134,9 @@ class ResultScreen extends StatelessWidget {
               Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  const Text(
-                    'Skor Terbaik',
-                    style: TextStyle(
+                  Text(
+                    strings.bestScoreLabel,
+                    style: const TextStyle(
                       fontSize: 18,
                       fontWeight: FontWeight.w700,
                       color: AppColors.cyanText,
@@ -148,9 +150,9 @@ class ResultScreen extends StatelessWidget {
                         color: AppColors.gold,
                         borderRadius: BorderRadius.circular(10),
                       ),
-                      child: const Text(
-                        'BARU!',
-                        style: TextStyle(
+                      child: Text(
+                        strings.newBadge,
+                        style: const TextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.w900,
                           color: Color(0xFF543200),
@@ -171,10 +173,9 @@ class ResultScreen extends StatelessWidget {
               ),
               const SizedBox(height: 28),
 
-              // Revive option (5 Diamonds) available in every mode when losing
               if (!isLevelComplete && onRevive != null) ...[
                 ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 260),
+                  constraints: const BoxConstraints(maxWidth: 276),
                   child: GlossyButton(
                     baseColor: canRevive
                         ? const Color(0xFF1DB3E6)
@@ -185,32 +186,37 @@ class ResultScreen extends StatelessWidget {
                     height: 54,
                     borderRadius: 12,
                     onPressed: canRevive ? onRevive! : () {},
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        const Icon(Icons.favorite_rounded,
-                            color: Colors.white, size: 22),
-                        const SizedBox(width: 8),
-                        Text(
-                          canRevive
-                              ? 'Revive ($kDiamondCostRevive 💎)'
-                              : 'Butuh $kDiamondCostRevive 💎 untuk Revive',
-                          style: TextStyle(
-                            fontSize: canRevive ? 18 : 13.5,
-                            fontWeight: FontWeight.w800,
-                            color: canRevive ? Colors.white : Colors.white70,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          const Icon(Icons.favorite_rounded,
+                              color: Colors.white, size: 22),
+                          const SizedBox(width: 8),
+                          Flexible(
+                            child: Text(
+                              canRevive
+                                  ? strings.reviveWithDiamonds(kDiamondCostRevive)
+                                  : strings.needDiamondsForRevive(kDiamondCostRevive),
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: canRevive ? 17 : 13,
+                                fontWeight: FontWeight.w800,
+                                color: canRevive ? Colors.white : Colors.white70,
+                              ),
+                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                 ),
                 const SizedBox(height: 14),
               ],
 
-              // Primary glossy green Play / Next Level button
               ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 260),
+                constraints: const BoxConstraints(maxWidth: 276),
                 child: GlossyButton(
                   baseColor: AppColors.greenBtn,
                   bevelColor: AppColors.greenBtnBevel,
@@ -218,19 +224,22 @@ class ResultScreen extends StatelessWidget {
                   borderRadius: 12,
                   onPressed: onPrimaryAction,
                   child: isLevelComplete
-                      ? const Row(
+                      ? Row(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
-                            Text(
-                              'Level Berikutnya',
-                              style: TextStyle(
-                                fontSize: 19,
-                                fontWeight: FontWeight.w800,
-                                color: Colors.white,
+                            Flexible(
+                              child: Text(
+                                strings.nextLevel,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.w800,
+                                  color: Colors.white,
+                                ),
                               ),
                             ),
-                            SizedBox(width: 6),
-                            Icon(Icons.play_arrow_rounded,
+                            const SizedBox(width: 6),
+                            const Icon(Icons.play_arrow_rounded,
                                 color: Colors.white, size: 26),
                           ],
                         )
@@ -245,9 +254,9 @@ class ResultScreen extends StatelessWidget {
               TextButton.icon(
                 onPressed: onGoHome,
                 icon: const Icon(Icons.home_rounded, color: Colors.white70, size: 22),
-                label: const Text(
-                  'Kembali ke Beranda',
-                  style: TextStyle(
+                label: Text(
+                  strings.backToHome,
+                  style: const TextStyle(
                     fontSize: 15,
                     fontWeight: FontWeight.w700,
                     color: Colors.white70,

@@ -1,12 +1,18 @@
 import 'package:material_ui/material_ui.dart';
+import '../services/app_localizations.dart';
 import '../theme/app_theme.dart';
 import '../widgets/backgrounds.dart';
 import '../widgets/openblast_logo.dart';
 
 /// Branded launch loading screen displaying OpenBlast, a spinning loader,
-/// and developer credit "Developer Sunandar3221".
+/// and developer credit.
 class LoadingScreen extends StatelessWidget {
-  const LoadingScreen({super.key});
+  final AppStrings strings;
+
+  const LoadingScreen({
+    super.key,
+    required this.strings,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -17,7 +23,7 @@ class LoadingScreen extends StatelessWidget {
           child: Column(
             children: [
               const Spacer(flex: 4),
-              const OpenBlastLogo(),
+              OpenBlastLogo(subtitle: strings.logoSubtitle),
               const SizedBox(height: 18),
               const Text(
                 'OpenBlast',
@@ -29,7 +35,6 @@ class LoadingScreen extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 28),
-              // Spinning loading indicator
               SizedBox(
                 width: 42,
                 height: 42,
@@ -41,7 +46,7 @@ class LoadingScreen extends StatelessWidget {
               ),
               const SizedBox(height: 14),
               Text(
-                'Memuat permainan...',
+                strings.loadingGame,
                 style: TextStyle(
                   fontSize: 13.5,
                   fontWeight: FontWeight.w600,
@@ -53,7 +58,7 @@ class LoadingScreen extends StatelessWidget {
               Padding(
                 padding: const EdgeInsets.only(bottom: 28),
                 child: Text(
-                  'Developer Sunandar3221',
+                  strings.developerCredit,
                   style: TextStyle(
                     fontSize: 14,
                     fontWeight: FontWeight.w700,

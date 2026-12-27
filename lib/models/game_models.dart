@@ -159,22 +159,26 @@ class GameSettings {
   final bool soundEnabled;
   final bool bgmEnabled;
   final bool hapticsEnabled;
+  final String languageCode;
 
   const GameSettings({
     this.soundEnabled = true,
     this.bgmEnabled = true,
     this.hapticsEnabled = true,
+    this.languageCode = 'auto',
   });
 
   GameSettings copyWith({
     bool? soundEnabled,
     bool? bgmEnabled,
     bool? hapticsEnabled,
+    String? languageCode,
   }) {
     return GameSettings(
       soundEnabled: soundEnabled ?? this.soundEnabled,
       bgmEnabled: bgmEnabled ?? this.bgmEnabled,
       hapticsEnabled: hapticsEnabled ?? this.hapticsEnabled,
+      languageCode: languageCode ?? this.languageCode,
     );
   }
 }

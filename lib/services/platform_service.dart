@@ -173,6 +173,7 @@ class PlatformService {
         soundEnabled: (raw['soundEnabled'] as bool?) ?? true,
         bgmEnabled: (raw['bgmEnabled'] as bool?) ?? true,
         hapticsEnabled: (raw['hapticsEnabled'] as bool?) ?? true,
+        languageCode: (raw['languageCode'] as String?) ?? 'auto',
       );
     } catch (_) {
       return const GameSettings();
@@ -185,6 +186,7 @@ class PlatformService {
         'soundEnabled': settings.soundEnabled,
         'bgmEnabled': settings.bgmEnabled,
         'hapticsEnabled': settings.hapticsEnabled,
+        'languageCode': settings.languageCode,
       });
     } catch (_) {}
   }

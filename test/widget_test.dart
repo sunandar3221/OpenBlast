@@ -1,6 +1,8 @@
+import 'dart:ui';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:openblast/data/game_data.dart';
 import 'package:openblast/models/game_models.dart';
+import 'package:openblast/services/app_localizations.dart';
 import 'package:openblast/services/game_engine.dart';
 
 void main() {
@@ -66,5 +68,22 @@ void main() {
     expect(kAdventureLevels.first.levelNumber, equals(1));
     expect(kAdventureLevels.last.levelNumber, equals(200));
     expect(kAdventureLevels.first.targetScore, greaterThan(0));
+  });
+
+  test('Auto language resolution detects all 11 supported languages', () {
+    expect(resolveAppLanguage(AppLanguage.auto, const Locale('en', 'US')), equals(AppLanguage.en));
+    expect(resolveAppLanguage(AppLanguage.auto, const Locale('id', 'ID')), equals(AppLanguage.id));
+    expect(resolveAppLanguage(AppLanguage.auto, const Locale('in', 'ID')), equals(AppLanguage.id));
+    expect(resolveAppLanguage(AppLanguage.auto, const Locale('fr', 'FR')), equals(AppLanguage.fr));
+    expect(resolveAppLanguage(AppLanguage.auto, const Locale('es', 'ES')), equals(AppLanguage.es));
+    expect(resolveAppLanguage(AppLanguage.auto, const Locale('ko', 'KR')), equals(AppLanguage.ko));
+    expect(resolveAppLanguage(AppLanguage.auto, const Locale('ja', 'JP')), equals(AppLanguage.ja));
+    expect(resolveAppLanguage(AppLanguage.auto, const Locale('zh', 'CN')), equals(AppLanguage.zhHans));
+    expect(resolveAppLanguage(AppLanguage.auto, const Locale('zh', 'TW')), equals(AppLanguage.zhHant));
+    expect(resolveAppLanguage(AppLanguage.auto, const Locale('zh', 'HK')), equals(AppLanguage.zhHant));
+    expect(resolveAppLanguage(AppLanguage.auto, const Locale('hi', 'IN')), equals(AppLanguage.hi));
+    expect(resolveAppLanguage(AppLanguage.auto, const Locale('ru', 'RU')), equals(AppLanguage.ru));
+    expect(resolveAppLanguage(AppLanguage.auto, const Locale('de', 'DE')), equals(AppLanguage.de));
+    expect(resolveAppLanguage(AppLanguage.auto, const Locale('pt', 'BR')), equals(AppLanguage.en));
   });
 }

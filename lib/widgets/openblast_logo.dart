@@ -2,7 +2,8 @@ import 'package:material_ui/material_ui.dart';
 
 /// Playful 3D multicolored block-style OpenBlast logo with golden crown above.
 class OpenBlastLogo extends StatelessWidget {
-  const OpenBlastLogo({super.key});
+  final String subtitle;
+  const OpenBlastLogo({super.key, this.subtitle = 'PUZZLE EDITION'});
 
   @override
   Widget build(BuildContext context) {
@@ -93,7 +94,7 @@ class OpenBlastLogo extends StatelessWidget {
         ),
         const SizedBox(height: 6),
         Text(
-          'PUZZLE EDITION',
+          subtitle,
           style: TextStyle(
             fontSize: 13.5,
             fontWeight: FontWeight.w800,

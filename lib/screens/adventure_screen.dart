@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import '../data/game_data.dart';
 import '../models/game_models.dart';
+import '../services/app_localizations.dart';
 import '../theme/app_theme.dart';
 import '../widgets/backgrounds.dart';
 import '../widgets/diamond_badge.dart';
@@ -8,6 +9,7 @@ import '../widgets/glossy_button.dart';
 
 /// Adventure tower map screen with levels 1–96 plus unlockable expansion levels 97–200 (100 Diamonds).
 class AdventureScreen extends StatefulWidget {
+  final AppStrings strings;
   final PlayerProgress progress;
   final DiamondState diamondState;
   final VoidCallback onBack;
@@ -16,6 +18,7 @@ class AdventureScreen extends StatefulWidget {
 
   const AdventureScreen({
     super.key,
+    required this.strings,
     required this.progress,
     required this.diamondState,
     required this.onBack,
@@ -41,6 +44,7 @@ class _AdventureScreenState extends State<AdventureScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final s = widget.strings;
     final expansionUnlocked = widget.diamondState.adventurePackUnlocked;
     final completedAll = widget.progress.completedLevels.length >= kTotalAdventureLevels;
     final selectedConfig = kAdventureLevels[_selectedLevel - 1];
@@ -48,7 +52,6 @@ class _AdventureScreenState extends State<AdventureScreen> {
     return SlateBlueBackdrop(
       child: Column(
         children: [
-          // Top header bar
           Container(
             width: double.infinity,
             decoration: BoxDecoration(
@@ -75,12 +78,13 @@ class _AdventureScreenState extends State<AdventureScreen> {
                         size: 38,
                       ),
                     ),
-                    const Expanded(
+                    Expanded(
                       child: Text(
-                        'Petualangan',
+                        s.adventureTitle,
                         textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontSize: 23,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 22,
                           fontWeight: FontWeight.w800,
                           color: Colors.white,
                           letterSpacing: 0.4,
@@ -101,7 +105,6 @@ class _AdventureScreenState extends State<AdventureScreen> {
             ),
           ),
 
-          // Scrollable trophy + pyramid level grid (1-96) + expansion pack (97-200)
           Expanded(
             child: LayoutBuilder(
               builder: (context, constraints) {
@@ -123,10 +126,10 @@ class _AdventureScreenState extends State<AdventureScreen> {
                         color: completedAll ? AppColors.gold : const Color(0xFF1E2D59),
                       ),
                       const SizedBox(height: 6),
-                      const Text(
-                        'Taklukkan tiap level & raih +10 💎 setiap menang!',
+                      Text(
+                        s.adventureSubtitle,
                         textAlign: TextAlign.center,
-                        style: TextStyle(
+                        style: const TextStyle(
                           fontSize: 14,
                           fontWeight: FontWeight.w700,
                           color: Colors.white,
@@ -134,7 +137,12 @@ class _AdventureScreenState extends State<AdventureScreen> {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        'Selesai: ${widget.progress.completedLevels.length} / ${expansionUnlocked ? kTotalAdventureLevels : kBaseAdventureLevels}',
+                        s.completedProgress(
+                          widget.progress.completedLevels.length,
+                          expansionUnlocked
+                              ? kTotalAdventureLevels
+                              : kBaseAdventureLevels,
+                        ),
                         style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w700,
@@ -143,7 +151,6 @@ class _AdventureScreenState extends State<AdventureScreen> {
                       ),
                       const SizedBox(height: 16),
 
-                      // Base Pyramid grid (1–96)
                       Column(
                         mainAxisSize: MainAxisSize.min,
                         children: kAdventureSilhouette.map((rowSpec) {
@@ -184,7 +191,6 @@ class _AdventureScreenState extends State<AdventureScreen> {
 
                       const SizedBox(height: 22),
 
-                      // Expansion Pack: Levels 97–200 (100 Diamonds)
                       Container(
                         width: double.infinity,
                         padding: const EdgeInsets.all(14),
@@ -213,12 +219,15 @@ class _AdventureScreenState extends State<AdventureScreen> {
                                   size: 20,
                                 ),
                                 const SizedBox(width: 8),
-                                const Text(
-                                  'Ekspansi Level 97–200',
-                                  style: TextStyle(
-                                    fontSize: 16,
-                                    fontWeight: FontWeight.w800,
-                                    color: Colors.white,
+                                Flexible(
+                                  child: Text(
+                                    s.expansionTitle,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontSize: 16,
+                                      fontWeight: FontWeight.w800,
+                                      color: Colors.white,
+                                    ),
                                   ),
                                 ),
                               ],
@@ -226,7 +235,7 @@ class _AdventureScreenState extends State<AdventureScreen> {
                             const SizedBox(height: 6),
                             if (!expansionUnlocked) ...[
                               Text(
-                                'Buka 104 level Master & Legenda baru secara permanen.',
+                                s.expansionSubtitle,
                                 textAlign: TextAlign.center,
                                 style: TextStyle(
                                   fontSize: 12.5,
@@ -240,21 +249,29 @@ class _AdventureScreenState extends State<AdventureScreen> {
                                 height: 46,
                                 borderRadius: 12,
                                 onPressed: widget.onUnlockExpansion,
-                                child: const Row(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: [
-                                    Icon(Icons.diamond_rounded,
-                                        color: Colors.white, size: 19),
-                                    SizedBox(width: 7),
-                                    Text(
-                                      'Buka dengan $kDiamondCostAdventureExpansion Diamond',
-                                      style: TextStyle(
-                                        fontSize: 15,
-                                        fontWeight: FontWeight.w800,
-                                        color: Colors.white,
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                                  child: Row(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      const Icon(Icons.diamond_rounded,
+                                          color: Colors.white, size: 19),
+                                      const SizedBox(width: 7),
+                                      Flexible(
+                                        child: Text(
+                                          s.unlockWithDiamonds(
+                                            kDiamondCostAdventureExpansion,
+                                          ),
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                            fontSize: 14.5,
+                                            fontWeight: FontWeight.w800,
+                                            color: Colors.white,
+                                          ),
+                                        ),
                                       ),
-                                    ),
-                                  ],
+                                    ],
+                                  ),
                                 ),
                               ),
                             ] else ...[
@@ -299,7 +316,13 @@ class _AdventureScreenState extends State<AdventureScreen> {
                           borderRadius: BorderRadius.circular(12),
                         ),
                         child: Text(
-                          'Target Level $_selectedLevel: ${selectedConfig.targetScore} poin atau ${selectedConfig.targetLines} baris (${selectedConfig.difficultyLabel})',
+                          s.levelTargetSummary(
+                            _selectedLevel,
+                            selectedConfig.targetScore,
+                            selectedConfig.targetLines,
+                            s.difficultyLabel(_selectedLevel),
+                          ),
+                          textAlign: TextAlign.center,
                           style: const TextStyle(
                             fontSize: 12.5,
                             fontWeight: FontWeight.w700,
@@ -315,7 +338,6 @@ class _AdventureScreenState extends State<AdventureScreen> {
             ),
           ),
 
-          // Bottom pinned CTA bar
           Container(
             width: double.infinity,
             decoration: BoxDecoration(
@@ -342,9 +364,9 @@ class _AdventureScreenState extends State<AdventureScreen> {
                   borderRadius: 12,
                   onPressed: () => widget.onStartLevel(selectedConfig),
                   child: Text(
-                    'Level $_selectedLevel',
+                    s.levelLabel(_selectedLevel),
                     style: const TextStyle(
-                      fontSize: 23,
+                      fontSize: 22,
                       fontWeight: FontWeight.w800,
                       color: Colors.white,
                     ),

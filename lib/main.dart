@@ -9,6 +9,7 @@ import 'screens/game_over_screen.dart';
 import 'screens/gameplay_screen.dart';
 import 'screens/home_screen.dart';
 import 'screens/loading_screen.dart';
+import 'services/app_localizations.dart';
 import 'services/game_engine.dart';
 import 'services/platform_service.dart';
 import 'widgets/dialogs.dart';
@@ -65,6 +66,9 @@ class _OpenBlastShellState extends State<OpenBlastShell>
   String? _toastMessage;
   Timer? _toastTimer;
 
+  AppStrings get _strings =>
+      AppStrings.of(AppLanguage.fromCode(_settings.languageCode));
+
   @override
   void initState() {
     super.initState();
@@ -77,6 +81,13 @@ class _OpenBlastShellState extends State<OpenBlastShell>
     _toastTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
+  }
+
+  @override
+  void didChangeLocales(List<Locale>? locales) {
+    if (_settings.languageCode == AppLanguage.auto.code && mounted) {
+      setState(() {});
+    }
   }
 
   @override
@@ -142,6 +153,11 @@ class _OpenBlastShellState extends State<OpenBlastShell>
       await PlatformService.instance.saveProgress(updatedProgress);
     }
 
+    // Apply loaded language immediately while splash finishes if different.
+    if (mounted) {
+      setState(() => _settings = settings);
+    }
+
     await splashDelay;
     if (!mounted) return;
     setState(() {
@@ -153,9 +169,7 @@ class _OpenBlastShellState extends State<OpenBlastShell>
 
     if (vault.tamperedDetected) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        _showMessage(
-          'Perubahan tidak sah pada brankas diamond terdeteksi & dipulihkan.',
-        );
+        _showMessage(_strings.tamperDetected);
       });
     }
   }
@@ -236,11 +250,13 @@ class _OpenBlastShellState extends State<OpenBlastShell>
       context: context,
       barrierColor: Colors.black.withValues(alpha: 0.62),
       builder: (ctx) => SettingsDialog(
+        strings: _strings,
         settings: _settings,
         onSettingsChanged: _updateSettings,
         inGameplay: inGameplay,
         onOpenAchievements: _openAchievementsDialog,
         onOpenMoreSettings: _openMoreSettingsDialog,
+        onOpenLanguagePicker: _openLanguageDialog,
         onRestart: inGameplay ? _restartCurrentMode : null,
         onGoHome: inGameplay
             ? () {
@@ -252,11 +268,28 @@ class _OpenBlastShellState extends State<OpenBlastShell>
     );
   }
 
+  void _openLanguageDialog() {
+    showDialog<void>(
+      context: context,
+      barrierColor: Colors.black.withValues(alpha: 0.62),
+      builder: (ctx) => LanguageDialog(
+        strings: _strings,
+        currentSelected: AppLanguage.fromCode(_settings.languageCode),
+        onSelectLanguage: (lang) {
+          _updateSettings(_settings.copyWith(languageCode: lang.code));
+        },
+      ),
+    );
+  }
+
   void _openAchievementsDialog() {
     showDialog<void>(
       context: context,
       barrierColor: Colors.black.withValues(alpha: 0.62),
-      builder: (ctx) => AchievementsDialog(progress: _progress),
+      builder: (ctx) => AchievementsDialog(
+        strings: _strings,
+        progress: _progress,
+      ),
     );
   }
 
@@ -265,17 +298,29 @@ class _OpenBlastShellState extends State<OpenBlastShell>
       context: context,
       barrierColor: Colors.black.withValues(alpha: 0.62),
       builder: (ctx) => MoreSettingsDialog(
+        strings: _strings,
         settings: _settings,
         onSettingsChanged: _updateSettings,
         onResetProgress: () async {
           await PlatformService.instance.resetAllData();
           if (!mounted) return;
+          final mergedCompleted = {..._diamondState.rewardedLevels};
+          final highest = mergedCompleted.isEmpty ? 0 : mergedCompleted.reduce(max);
+          final maxAllowed = _diamondState.adventurePackUnlocked
+              ? kTotalAdventureLevels
+              : kBaseAdventureLevels;
           setState(() {
-            _progress = _updateDailyStreak(const PlayerProgress());
+            _progress = _updateDailyStreak(
+              PlayerProgress(
+                completedLevels: mergedCompleted,
+                unlockedLevel: min(maxAllowed, highest + 1),
+              ),
+            );
             _route = AppRoute.home;
           });
           await PlatformService.instance.saveProgress(_progress);
-          _showMessage('Progres papan direset. Diamond & kunci mode tetap aman.');
+          await PlatformService.instance.saveSettings(_settings);
+          _showMessage(_strings.progressResetSafe);
         },
       ),
     );
@@ -288,10 +333,9 @@ class _OpenBlastShellState extends State<OpenBlastShell>
     required String unlockType,
     required VoidCallback onUnlocked,
   }) async {
+    final s = _strings;
     if (_diamondState.diamonds < cost) {
-      _showMessage(
-        'Diamond belum cukup (butuh $cost 💎). Mainkan Petualangan (+10 💎) atau raih tiap 10.000 poin di Klasik (+10 💎)!',
-      );
+      _showMessage(s.notEnoughDiamonds(cost));
       return;
     }
 
@@ -318,7 +362,7 @@ class _OpenBlastShellState extends State<OpenBlastShell>
             ),
             const SizedBox(height: 6),
             Text(
-              'Saldo saat ini: ${_diamondState.diamonds} 💎',
+              s.currentBalance(_diamondState.diamonds),
               style: const TextStyle(
                 fontSize: 13,
                 color: Colors.white70,
@@ -343,13 +387,13 @@ class _OpenBlastShellState extends State<OpenBlastShell>
                   PlatformService.instance.playSfx('win', enabled: _settings.soundEnabled);
                   onUnlocked();
                 } else {
-                  _showMessage('Diamond tidak mencukupi.');
+                  _showMessage(_strings.insufficientDiamonds);
                 }
               },
               child: Text(
-                'Buka Sekarang ($cost 💎)',
+                s.unlockNow(cost),
                 style: const TextStyle(
-                  fontSize: 17,
+                  fontSize: 16.5,
                   fontWeight: FontWeight.w800,
                   color: Colors.white,
                 ),
@@ -377,9 +421,8 @@ class _OpenBlastShellState extends State<OpenBlastShell>
   Future<void> _openBlitzMode() async {
     if (!_diamondState.blitzUnlocked) {
       await _confirmUnlock(
-        title: 'Mode Ledakan',
-        description:
-            'Buka mode seru dengan bom waktu, bonus jinakkan bom +120 poin, dan kombo ekstra secara permanen!',
+        title: _strings.blitzUnlockTitle,
+        description: _strings.blitzUnlockDesc,
         cost: kDiamondCostBlitzMode,
         unlockType: 'blitz',
         onUnlocked: () {
@@ -465,7 +508,7 @@ class _OpenBlastShellState extends State<OpenBlastShell>
     if (!mounted) return;
     setState(() => _diamondState = res.state);
     if (!res.ok) {
-      _showMessage('Butuh $kDiamondCostRevive 💎 untuk revive.');
+      _showMessage(_strings.needDiamondsReviveToast(kDiamondCostRevive));
       return;
     }
     _engine.revive();
@@ -525,12 +568,11 @@ class _OpenBlastShellState extends State<OpenBlastShell>
       });
       PlatformService.instance.saveProgress(updated);
       if (!claim.awarded) {
-        _showMessage('Hadiah diamond level ini sudah pernah diklaim.');
+        _showMessage(_strings.rewardAlreadyClaimed);
       }
       return;
     }
 
-    // Award diamonds for non-Adventure modes (Classic 10,000-point milestones).
     if (result.diamondsEarned > 0) {
       final vault = await PlatformService.instance.earnDiamonds(result.diamondsEarned);
       if (mounted) {
@@ -540,7 +582,6 @@ class _OpenBlastShellState extends State<OpenBlastShell>
 
     if (result.isGameOver) {
       updated = updated.copyWith(gamesPlayed: updated.gamesPlayed + 1);
-      // Save board state temporarily? No—clear saved session on defeat so restarting begins clean.
       PlatformService.instance.clearGameSession(sessionKey);
       PlatformService.instance.playSfx('gameover', enabled: _settings.soundEnabled);
       if (!mounted) return;
@@ -553,7 +594,6 @@ class _OpenBlastShellState extends State<OpenBlastShell>
       return;
     }
 
-    // Immediately save active run after every valid move (safe against force-close).
     PlatformService.instance.saveGameSession(sessionKey, _engine.toSessionJson());
     if (!mounted) return;
     setState(() => _progress = updated);
@@ -594,12 +634,12 @@ class _OpenBlastShellState extends State<OpenBlastShell>
             AnimatedSwitcher(
               duration: const Duration(milliseconds: 260),
               child: !_loaded
-                  ? const KeyedSubtree(
-                      key: ValueKey('loading'),
-                      child: LoadingScreen(),
+                  ? KeyedSubtree(
+                      key: const ValueKey('loading'),
+                      child: LoadingScreen(strings: _strings),
                     )
                   : KeyedSubtree(
-                      key: ValueKey(_route),
+                      key: ValueKey('${_route.name}_${_strings.activeLanguage.code}'),
                       child: _buildCurrentView(),
                     ),
             ),
@@ -673,6 +713,7 @@ class _OpenBlastShellState extends State<OpenBlastShell>
     switch (_route) {
       case AppRoute.home:
         return HomeScreen(
+          strings: _strings,
           progress: _progress,
           diamondState: _diamondState,
           onOpenSettings: () => _openSettingsDialog(inGameplay: false),
@@ -680,6 +721,7 @@ class _OpenBlastShellState extends State<OpenBlastShell>
         );
       case AppRoute.adventure:
         return AdventureScreen(
+          strings: _strings,
           progress: _progress,
           diamondState: _diamondState,
           onBack: () {
@@ -689,9 +731,8 @@ class _OpenBlastShellState extends State<OpenBlastShell>
           onStartLevel: (level) => _startAdventureLevel(level),
           onUnlockExpansion: () {
             _confirmUnlock(
-              title: 'Level 97–200',
-              description:
-                  'Buka ekspansi 104 level Master & Legenda secara permanen dengan 100 Diamond!',
+              title: _strings.expansionUnlockTitle,
+              description: _strings.expansionUnlockDesc,
               cost: kDiamondCostAdventureExpansion,
               unlockType: 'adventurePack',
               onUnlocked: () {
@@ -701,13 +742,14 @@ class _OpenBlastShellState extends State<OpenBlastShell>
                   );
                 });
                 PlatformService.instance.saveProgress(_progress);
-                _showMessage('Ekspansi Level 97–200 berhasil dibuka!');
+                _showMessage(_strings.expansionUnlockedToast);
               },
             );
           },
         );
       case AppRoute.playing:
         return GameplayScreen(
+          strings: _strings,
           engine: _engine,
           progress: _progress,
           diamondState: _diamondState,
@@ -722,6 +764,7 @@ class _OpenBlastShellState extends State<OpenBlastShell>
         );
       case AppRoute.gameOver:
         return ResultScreen(
+          strings: _strings,
           isLevelComplete: false,
           score: _engine.score,
           bestScore: _progress.bestScore,
@@ -737,6 +780,7 @@ class _OpenBlastShellState extends State<OpenBlastShell>
         );
       case AppRoute.levelComplete:
         return ResultScreen(
+          strings: _strings,
           isLevelComplete: true,
           levelNumber: _engine.currentLevel?.levelNumber,
           score: _engine.score,

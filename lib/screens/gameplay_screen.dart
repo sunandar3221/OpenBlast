@@ -2,6 +2,7 @@ import 'dart:math';
 import 'package:material_ui/material_ui.dart';
 import '../data/game_data.dart';
 import '../models/game_models.dart';
+import '../services/app_localizations.dart';
 import '../services/game_engine.dart';
 import '../services/platform_service.dart';
 import '../theme/app_theme.dart';
@@ -11,6 +12,7 @@ import '../widgets/diamond_badge.dart';
 
 /// Main interactive 8x8 Block Blast gameplay screen matching the reference slate-blue layout.
 class GameplayScreen extends StatefulWidget {
+  final AppStrings strings;
   final GameEngine engine;
   final PlayerProgress progress;
   final DiamondState diamondState;
@@ -21,6 +23,7 @@ class GameplayScreen extends StatefulWidget {
 
   const GameplayScreen({
     super.key,
+    required this.strings,
     required this.engine,
     required this.progress,
     required this.diamondState,
@@ -176,7 +179,7 @@ class _GameplayScreenState extends State<GameplayScreen>
       _callouts.add(
         _ActiveCallout(
           id: _calloutSeq++,
-          text: 'Bom Jinak! +${result.bombsDefused * 120}',
+          text: widget.strings.bombDefused(result.bombsDefused * 120),
           color: const Color(0xFFFF8F4A),
         ),
       );
@@ -185,16 +188,17 @@ class _GameplayScreenState extends State<GameplayScreen>
       _callouts.add(
         _ActiveCallout(
           id: _calloutSeq++,
-          text: '+${result.diamondsEarned} Diamond!',
+          text: widget.strings.diamondEarnedToast(result.diamondsEarned),
           color: const Color(0xFF63E6FF),
         ),
       );
     }
     if (result.linesCleared > 0) {
       _spawnClearParticles(result.clearedCells);
+      final callouts = widget.strings.lineClearCallouts;
       final calloutWord = result.newCombo >= 2
-          ? 'Kombo x${result.newCombo}!'
-          : kLineClearCallouts[_random.nextInt(kLineClearCallouts.length)];
+          ? widget.strings.comboCallout(result.newCombo)
+          : callouts[_random.nextInt(callouts.length)];
       _callouts.add(
         _ActiveCallout(
           id: _calloutSeq++,
@@ -279,7 +283,7 @@ class _GameplayScreenState extends State<GameplayScreen>
                             borderRadius: BorderRadius.circular(12),
                           ),
                           child: Text(
-                            'Level ${level?.levelNumber ?? 1}',
+                            widget.strings.levelLabel(level?.levelNumber ?? 1),
                             style: const TextStyle(
                               fontSize: 16,
                               fontWeight: FontWeight.w800,
@@ -294,15 +298,15 @@ class _GameplayScreenState extends State<GameplayScreen>
                             color: const Color(0xFF7D25C2),
                             borderRadius: BorderRadius.circular(12),
                           ),
-                          child: const Row(
+                          child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              Icon(Icons.local_fire_department_rounded,
+                              const Icon(Icons.local_fire_department_rounded,
                                   color: Colors.amberAccent, size: 17),
-                              SizedBox(width: 4),
+                              const SizedBox(width: 4),
                               Text(
-                                'Ledakan',
-                                style: TextStyle(
+                                widget.strings.blitzBadge,
+                                style: const TextStyle(
                                   fontSize: 14,
                                   fontWeight: FontWeight.w800,
                                   color: Colors.white,
@@ -384,7 +388,10 @@ class _GameplayScreenState extends State<GameplayScreen>
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
                             Text(
-                              'Target: ${widget.engine.score}/${level.targetScore}',
+                              widget.strings.targetHud(
+                                widget.engine.score,
+                                level.targetScore,
+                              ),
                               style: const TextStyle(
                                 fontSize: 12,
                                 fontWeight: FontWeight.w700,
@@ -392,7 +399,10 @@ class _GameplayScreenState extends State<GameplayScreen>
                               ),
                             ),
                             Text(
-                              'Baris: ${widget.engine.linesClearedInRun}/${level.targetLines}',
+                              widget.strings.linesHud(
+                                widget.engine.linesClearedInRun,
+                                level.targetLines,
+                              ),
                               style: const TextStyle(
                                 fontSize: 12,
                                 fontWeight: FontWeight.w700,
