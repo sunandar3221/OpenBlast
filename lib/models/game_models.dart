@@ -189,6 +189,7 @@ class DiamondState {
   final bool blitzUnlocked;
   final bool adventurePackUnlocked;
   final Set<int> rewardedLevels;
+  final int highestUnlockedLevel;
   final bool tamperedDetected;
 
   const DiamondState({
@@ -196,6 +197,7 @@ class DiamondState {
     this.blitzUnlocked = false,
     this.adventurePackUnlocked = false,
     this.rewardedLevels = const {},
+    this.highestUnlockedLevel = 1,
     this.tamperedDetected = false,
   });
 
@@ -204,6 +206,7 @@ class DiamondState {
     bool? blitzUnlocked,
     bool? adventurePackUnlocked,
     Set<int>? rewardedLevels,
+    int? highestUnlockedLevel,
     bool? tamperedDetected,
   }) {
     return DiamondState(
@@ -211,6 +214,7 @@ class DiamondState {
       blitzUnlocked: blitzUnlocked ?? this.blitzUnlocked,
       adventurePackUnlocked: adventurePackUnlocked ?? this.adventurePackUnlocked,
       rewardedLevels: rewardedLevels ?? this.rewardedLevels,
+      highestUnlockedLevel: highestUnlockedLevel ?? this.highestUnlockedLevel,
       tamperedDetected: tamperedDetected ?? this.tamperedDetected,
     );
   }

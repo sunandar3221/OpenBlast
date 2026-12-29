@@ -48,6 +48,7 @@ class PlatformService {
       blitzUnlocked: (raw['blitzUnlocked'] as bool?) ?? false,
       adventurePackUnlocked: (raw['adventurePackUnlocked'] as bool?) ?? false,
       rewardedLevels: rewardedSet,
+      highestUnlockedLevel: ((raw['highestUnlockedLevel'] as int?) ?? 1).clamp(1, 200),
       tamperedDetected: (raw['tamperedDetected'] as bool?) ?? false,
     );
   }

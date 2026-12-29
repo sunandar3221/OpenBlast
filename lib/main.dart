@@ -138,7 +138,7 @@ class _OpenBlastShellState extends State<OpenBlastShell>
         ? kTotalAdventureLevels
         : kBaseAdventureLevels;
     final mergedUnlocked = max(
-      progress.unlockedLevel,
+      max(progress.unlockedLevel, vault.highestUnlockedLevel),
       min(maxAllowed, highestCompleted + 1),
     );
     var updatedProgress = _updateDailyStreak(
@@ -313,7 +313,10 @@ class _OpenBlastShellState extends State<OpenBlastShell>
             _progress = _updateDailyStreak(
               PlayerProgress(
                 completedLevels: mergedCompleted,
-                unlockedLevel: min(maxAllowed, highest + 1),
+                unlockedLevel: max(
+                  _diamondState.highestUnlockedLevel,
+                  min(maxAllowed, highest + 1),
+                ),
               ),
             );
             _route = AppRoute.home;

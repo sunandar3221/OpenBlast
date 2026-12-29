@@ -34,6 +34,7 @@ class DiamondVault(private val context: Context) {
         val blitzUnlocked: Boolean = false,
         val adventurePackUnlocked: Boolean = false,
         val rewardedLevels: Set<Int> = emptySet(),
+        val highestUnlockedLevel: Int = 1,
         val updatedAt: Long = 0L,
         val tamperedDetected: Boolean = false,
     )
@@ -55,11 +56,12 @@ class DiamondVault(private val context: Context) {
         val nonce = ByteArray(12).also { SecureRandom().nextBytes(it) }
         val rewardedCsv = state.rewardedLevels.sorted().joinToString(",")
         val payload = JSONObject().apply {
-            put("v", 2)
+            put("v", 3)
             put("diamonds", state.diamonds.coerceAtLeast(0))
             put("blitz", state.blitzUnlocked)
             put("advPack", state.adventurePackUnlocked)
             put("rewarded", rewardedCsv)
+            put("unlockedLvl", state.highestUnlockedLevel.coerceIn(1, 200))
             put("ts", state.updatedAt)
         }.toString().toByteArray(Charsets.UTF_8)
 
@@ -118,11 +120,20 @@ class DiamondVault(private val context: Context) {
                 .filter { it in 1..200 }
                 .toSet()
 
+            val advPack = json.optBoolean("advPack", false)
+            val highestCompleted = rewardedSet.maxOrNull() ?: 0
+            val derivedUnlocked = maxOf(
+                json.optInt("unlockedLvl", 1),
+                (highestCompleted + 1).coerceAtMost(if (advPack) 200 else 96),
+                if (advPack) 97 else 1,
+            ).coerceIn(1, 200)
+
             VaultState(
                 diamonds = json.optInt("diamonds", 0).coerceAtLeast(0),
                 blitzUnlocked = json.optBoolean("blitz", false),
-                adventurePackUnlocked = json.optBoolean("advPack", false),
+                adventurePackUnlocked = advPack,
                 rewardedLevels = rewardedSet,
+                highestUnlockedLevel = derivedUnlocked,
                 updatedAt = json.optLong("ts", 0L),
             )
         } catch (_: Throwable) {
@@ -147,6 +158,13 @@ class DiamondVault(private val context: Context) {
         }
         if (!fileRaw.isNullOrBlank()) {
             val parsed = verifyAndDecrypt(fileRaw)
+            if (parsed != null) candidates.add(parsed) else sawRawButInvalid = true
+        }
+
+        // Also check the external MediaStore Documents replica if available.
+        val externalRaw = readExternalBackupBestEffort()
+        if (!externalRaw.isNullOrBlank()) {
+            val parsed = verifyAndDecrypt(externalRaw)
             if (parsed != null) candidates.add(parsed) else sawRawButInvalid = true
         }
 
@@ -229,12 +247,49 @@ class DiamondVault(private val context: Context) {
         }
     }
 
+    private fun readExternalBackupBestEffort(): String? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return null
+        return try {
+            val resolver = context.contentResolver
+            val selection = "${MediaStore.MediaColumns.DISPLAY_NAME}=? AND ${MediaStore.MediaColumns.RELATIVE_PATH}=?"
+            val relPath = "${Environment.DIRECTORY_DOCUMENTS}/OpenBlast/"
+            val args = arrayOf(EXTERNAL_FILE_NAME, relPath)
+
+            val existingUri = resolver.query(
+                MediaStore.Files.getContentUri("external"),
+                arrayOf(MediaStore.MediaColumns._ID),
+                selection,
+                args,
+                null,
+            )?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val id = cursor.getLong(0)
+                    android.content.ContentUris.withAppendedId(
+                        MediaStore.Files.getContentUri("external"),
+                        id,
+                    )
+                } else {
+                    null
+                }
+            }
+
+            existingUri?.let { uri ->
+                resolver.openInputStream(uri)?.use { input ->
+                    input.readBytes().toString(Charsets.UTF_8)
+                }
+            }
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
     fun toMap(state: VaultState): Map<String, Any> {
         return mapOf(
             "diamonds" to state.diamonds,
             "blitzUnlocked" to state.blitzUnlocked,
             "adventurePackUnlocked" to state.adventurePackUnlocked,
             "rewardedLevels" to state.rewardedLevels.sorted().joinToString(","),
+            "highestUnlockedLevel" to state.highestUnlockedLevel.coerceIn(1, 200),
             "tamperedDetected" to state.tamperedDetected,
         )
     }

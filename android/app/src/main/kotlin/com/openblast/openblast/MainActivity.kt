@@ -46,11 +46,18 @@ class MainActivity : FlutterActivity() {
                         val levelNumber = call.argument<Int>("levelNumber") ?: 0
                         val amount = (call.argument<Int>("amount") ?: 10).coerceIn(0, 100)
                         val current = vault.load()
+                        val maxReachable = if (current.adventurePackUnlocked) 200 else 96
+                        val nextUnlocked = if (levelNumber in 1..200) {
+                            maxOf(current.highestUnlockedLevel, (levelNumber + 1).coerceAtMost(maxReachable))
+                        } else {
+                            current.highestUnlockedLevel
+                        }
                         if (levelNumber in 1..200 && !current.rewardedLevels.contains(levelNumber)) {
                             val updated = vault.save(
                                 current.copy(
                                     diamonds = current.diamonds + amount,
                                     rewardedLevels = current.rewardedLevels + levelNumber,
+                                    highestUnlockedLevel = nextUnlocked,
                                 )
                             )
                             result.success(mapOf("awarded" to true) + vault.toMap(updated))
@@ -66,10 +73,13 @@ class MainActivity : FlutterActivity() {
                         if (current.diamonds < amount) {
                             result.success(mapOf("ok" to false) + vault.toMap(current))
                         } else {
+                            val advPack = current.adventurePackUnlocked || unlockType == "adventurePack"
+                            val nextUnlocked = if (advPack) maxOf(current.highestUnlockedLevel, 97) else current.highestUnlockedLevel
                             val next = current.copy(
                                 diamonds = current.diamonds - amount,
                                 blitzUnlocked = current.blitzUnlocked || unlockType == "blitz",
-                                adventurePackUnlocked = current.adventurePackUnlocked || unlockType == "adventurePack",
+                                adventurePackUnlocked = advPack,
+                                highestUnlockedLevel = nextUnlocked,
                             )
                             val saved = vault.save(next)
                             result.success(mapOf("ok" to true) + vault.toMap(saved))
