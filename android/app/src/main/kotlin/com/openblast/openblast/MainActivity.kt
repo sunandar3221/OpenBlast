@@ -13,6 +13,8 @@ import java.util.concurrent.Executors
 import kotlin.math.PI
 import kotlin.math.exp
 import kotlin.math.sin
+import kotlin.math.tanh
+import kotlin.random.Random
 
 class MainActivity : FlutterActivity() {
     private val channelName = "com.openblast/platform"
@@ -280,10 +282,59 @@ class MainActivity : FlutterActivity() {
                     writePcm(sampleRate, synthesizeTone(sampleRate, 349.23, 140, 0.25, decay = 3.0))
                     writePcm(sampleRate, synthesizeTone(sampleRate, 261.63, 240, 0.25, decay = 2.5))
                 }
+                "nuke" -> {
+                    writePcm(sampleRate, synthesizeNuclearBoom(sampleRate))
+                }
             }
         } catch (_: Throwable) {
             // Audio device unavailable; ignore safely.
         }
+    }
+
+    /**
+     * Synthesizes a loud, punchy nuclear explosion (~1.45s):
+     * - Sharp detonation transient crack
+     * - Deep sub-bass pitch-dropping boom (135 Hz -> 28 Hz)
+     * - Low-pass filtered roaring shockwave noise + rolling rumble tail
+     * Soft-clipped with tanh() for maximum loudness without harsh digital distortion.
+     */
+    private fun synthesizeNuclearBoom(sampleRate: Int): ShortArray {
+        val durationMs = 1450
+        val count = (sampleRate * durationMs) / 1000
+        val out = ShortArray(count)
+        val rng = Random(1337)
+        var phase = 0.0
+        var lowPass = 0.0
+
+        for (i in 0 until count) {
+            val progress = i.toDouble() / count
+            val t = i.toDouble() / sampleRate
+
+            // Instant sharp detonation crack in first 40ms
+            val crackEnv = exp(-48.0 * progress)
+            val crack = (rng.nextDouble() * 2.0 - 1.0) * crackEnv * 1.15
+
+            // Massive sweeping sub-bass boom (135 Hz -> 28 Hz)
+            val freq = 28.0 + 107.0 * exp(-5.2 * progress)
+            phase += 2.0 * PI * freq / sampleRate
+            val subEnv = exp(-2.8 * progress) * (1.0 - exp(-90.0 * t))
+            val sub = sin(phase) * subEnv * 1.25
+
+            // Roaring low-pass noise shockwave & thunder rumble
+            val white = rng.nextDouble() * 2.0 - 1.0
+            val cutoff = 0.28 * exp(-2.4 * progress) + 0.045
+            lowPass += cutoff * (white - lowPass)
+            val roarEnv = exp(-2.15 * progress) * (1.0 - exp(-40.0 * t))
+            val roar = lowPass * roarEnv * 2.35
+
+            // Combine and soft-saturate for loud, clean impact
+            val mixed = tanh((crack + sub + roar) * 1.35) * 0.96
+            out[i] = (mixed * Short.MAX_VALUE)
+                .toInt()
+                .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
+                .toShort()
+        }
+        return out
     }
 
     private fun synthesizeTone(

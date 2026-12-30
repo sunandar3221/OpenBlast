@@ -9,6 +9,7 @@ import '../theme/app_theme.dart';
 import '../widgets/backgrounds.dart';
 import '../widgets/beveled_block.dart';
 import '../widgets/diamond_badge.dart';
+import '../widgets/nuclear_explosion.dart';
 
 /// Main interactive 8x8 Block Blast gameplay screen matching the reference slate-blue layout.
 class GameplayScreen extends StatefulWidget {
@@ -38,7 +39,7 @@ class GameplayScreen extends StatefulWidget {
 }
 
 class _GameplayScreenState extends State<GameplayScreen>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   final GlobalKey _boardKey = GlobalKey();
   final Random _random = Random();
 
@@ -50,6 +51,9 @@ class _GameplayScreenState extends State<GameplayScreen>
   static const double _fingerLiftY = 86.0;
 
   late final AnimationController _fxController;
+  late final AnimationController _nukeController;
+  bool _nukePlaying = false;
+  Offset _nukeOrigin = const Offset(0.5, 0.45);
   final List<ClearParticle> _particles = [];
   final List<_ActiveCallout> _callouts = [];
   int _calloutSeq = 1;
@@ -62,11 +66,18 @@ class _GameplayScreenState extends State<GameplayScreen>
       vsync: this,
       duration: const Duration(milliseconds: 16),
     )..addListener(_tickEffects);
+    _nukeController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1450),
+    )..addListener(() {
+        if (mounted) setState(() {});
+      });
   }
 
   @override
   void dispose() {
     _fxController.dispose();
+    _nukeController.dispose();
     super.dispose();
   }
 
@@ -160,7 +171,7 @@ class _GameplayScreenState extends State<GameplayScreen>
       _preview = null;
     });
 
-    if (piece == null || preview == null || !preview.canPlace) {
+    if (piece == null || preview == null || !preview.canPlace || _nukePlaying) {
       return;
     }
 
@@ -173,26 +184,17 @@ class _GameplayScreenState extends State<GameplayScreen>
 
     if (!result.placed) return;
 
-    // Trigger juicy feedback: particles, floating score/combo text, SFX, haptics
+    // Trigger epic nuclear explosion if a Mode Ledakan bomb reached 0!
+    if (result.bombExploded) {
+      _triggerNuclearExplosion(result);
+      return;
+    }
+
+    // Clear previous callouts so text NEVER overlaps or appears doubled.
+    _callouts.clear();
     _scorePopScale = 1.24;
-    if (result.bombsDefused > 0) {
-      _callouts.add(
-        _ActiveCallout(
-          id: _calloutSeq++,
-          text: widget.strings.bombDefused(result.bombsDefused * 120),
-          color: const Color(0xFFFF8F4A),
-        ),
-      );
-    }
-    if (result.diamondsEarned > 0 && widget.engine.mode == GameMode.classic) {
-      _callouts.add(
-        _ActiveCallout(
-          id: _calloutSeq++,
-          text: widget.strings.diamondEarnedToast(result.diamondsEarned),
-          color: const Color(0xFF63E6FF),
-        ),
-      );
-    }
+
+    double nextY = -0.18;
     if (result.linesCleared > 0) {
       _spawnClearParticles(result.clearedCells);
       final callouts = widget.strings.lineClearCallouts;
@@ -204,8 +206,10 @@ class _GameplayScreenState extends State<GameplayScreen>
           id: _calloutSeq++,
           text: '$calloutWord +${result.pointsEarned}',
           color: result.newCombo >= 2 ? AppColors.gold : const Color(0xFF7CF0FF),
+          baseY: nextY,
         ),
       );
+      nextY += 0.28;
       PlatformService.instance.playSfx(
         result.newCombo >= 2 ? 'combo' : 'clear',
         enabled: widget.settings.soundEnabled,
@@ -218,8 +222,94 @@ class _GameplayScreenState extends State<GameplayScreen>
       PlatformService.instance.playSfx('place', enabled: widget.settings.soundEnabled);
       PlatformService.instance.triggerHaptic(enabled: widget.settings.hapticsEnabled);
     }
+
+    if (result.bombsDefused > 0) {
+      _callouts.add(
+        _ActiveCallout(
+          id: _calloutSeq++,
+          text: widget.strings.bombDefused(result.bombsDefused * 120),
+          color: const Color(0xFFFF8F4A),
+          baseY: nextY,
+          fontSize: 22,
+        ),
+      );
+      nextY += 0.24;
+    }
+    if (result.diamondsEarned > 0 && widget.engine.mode == GameMode.classic) {
+      _callouts.add(
+        _ActiveCallout(
+          id: _calloutSeq++,
+          text: widget.strings.diamondEarnedToast(result.diamondsEarned),
+          color: const Color(0xFF63E6FF),
+          baseY: nextY,
+          fontSize: 22,
+        ),
+      );
+    }
     _ensureFxRunning();
 
+    widget.onPiecePlaced(result);
+  }
+
+  Future<void> _triggerNuclearExplosion(PlacementResult result) async {
+    _callouts.clear();
+    // Locate the exploding bomb tile to center the mushroom cloud there.
+    Offset origin = const Offset(0.5, 0.45);
+    final stackBox = context.findRenderObject() as RenderBox?;
+    final boardBox = _boardKey.currentContext?.findRenderObject() as RenderBox?;
+    if (stackBox != null && boardBox != null) {
+      String? explodedKey;
+      for (final entry in widget.engine.bombs.entries) {
+        if (entry.value <= 0) {
+          explodedKey = entry.key;
+          break;
+        }
+      }
+      final cellSize = (boardBox.size.width - 8) / GameEngine.boardSize;
+      double bx = boardBox.size.width / 2;
+      double by = boardBox.size.height / 2;
+      if (explodedKey != null) {
+        final parts = explodedKey.split(',');
+        if (parts.length == 2) {
+          final r = int.tryParse(parts[0]) ?? 3;
+          final c = int.tryParse(parts[1]) ?? 3;
+          bx = 4 + (c + 0.5) * cellSize;
+          by = 4 + (r + 0.5) * cellSize;
+        }
+      }
+      final global = boardBox.localToGlobal(Offset(bx, by));
+      final local = stackBox.globalToLocal(global);
+      if (stackBox.size.width > 0 && stackBox.size.height > 0) {
+        origin = Offset(
+          (local.dx / stackBox.size.width).clamp(0.15, 0.85),
+          (local.dy / stackBox.size.height).clamp(0.20, 0.72),
+        );
+      }
+    }
+
+    setState(() {
+      _nukePlaying = true;
+      _nukeOrigin = origin;
+    });
+
+    // Loud, massive nuclear boom SFX + double heavy haptic impact!
+    PlatformService.instance.playSfx('nuke', enabled: widget.settings.soundEnabled);
+    PlatformService.instance.triggerHaptic(
+      enabled: widget.settings.hapticsEnabled,
+      heavy: true,
+    );
+    Future.delayed(const Duration(milliseconds: 180), () {
+      if (mounted) {
+        PlatformService.instance.triggerHaptic(
+          enabled: widget.settings.hapticsEnabled,
+          heavy: true,
+        );
+      }
+    });
+
+    await _nukeController.forward(from: 0.0);
+    if (!mounted) return;
+    setState(() => _nukePlaying = false);
     widget.onPiecePlaced(result);
   }
 
@@ -252,10 +342,21 @@ class _GameplayScreenState extends State<GameplayScreen>
     final level = widget.engine.currentLevel;
     final displayBest = max(widget.progress.bestScore, widget.engine.score);
 
+    double shakeX = 0;
+    double shakeY = 0;
+    if (_nukePlaying) {
+      final t = _nukeController.value;
+      final intensity = (1.0 - t) * (1.0 - t) * 20.0;
+      shakeX = sin(t * 95.0) * intensity;
+      shakeY = cos(t * 112.0) * intensity * 0.85;
+    }
+
     return SlateBlueBackdrop(
       child: Stack(
         children: [
-          SafeArea(
+          Transform.translate(
+            offset: Offset(shakeX, shakeY),
+            child: SafeArea(
             child: Column(
               children: [
                 // Top bar: Crown + Best Score (or Back + Level), Settings gear
@@ -473,18 +574,19 @@ class _GameplayScreenState extends State<GameplayScreen>
                                   particles: _particles,
                                 ),
                               ),
-                              // Floating combo & score callouts
+                              // Floating combo & score callouts (strictly staggered, never overlapping)
                               ..._callouts.map(
                                 (c) => Positioned.fill(
                                   child: IgnorePointer(
                                     child: Align(
-                                      alignment: Alignment(0, -0.15 + (c.offsetY / 180)),
+                                      alignment: Alignment(0, c.baseY + (c.offsetY / 220)),
                                       child: Opacity(
                                         opacity: c.life.clamp(0.0, 1.0),
                                         child: Text(
                                           c.text,
+                                          textAlign: TextAlign.center,
                                           style: TextStyle(
-                                            fontSize: 28,
+                                            fontSize: c.fontSize,
                                             fontWeight: FontWeight.w900,
                                             color: c.color,
                                             shadows: const [
@@ -525,15 +627,19 @@ class _GameplayScreenState extends State<GameplayScreen>
                         return Expanded(
                           child: GestureDetector(
                             behavior: HitTestBehavior.opaque,
-                            onPanStart: piece.used
+                            onPanStart: (piece.used || _nukePlaying)
                                 ? null
                                 : (details) =>
                                     _onDragStart(piece, details.globalPosition),
-                            onPanUpdate: piece.used
+                            onPanUpdate: (piece.used || _nukePlaying)
                                 ? null
                                 : (details) => _onDragUpdate(details.globalPosition),
-                            onPanEnd: piece.used ? null : (_) => _onDragEnd(),
-                            onPanCancel: piece.used ? null : () => _onDragEnd(),
+                            onPanEnd: (piece.used || _nukePlaying)
+                                ? null
+                                : (_) => _onDragEnd(),
+                            onPanCancel: (piece.used || _nukePlaying)
+                                ? null
+                                : () => _onDragEnd(),
                             child: Center(
                               child: (piece.used || isDraggingThis)
                                   ? const SizedBox.shrink()
@@ -555,10 +661,20 @@ class _GameplayScreenState extends State<GameplayScreen>
               ],
             ),
           ),
+          ),
 
           // Full-size lifted piece following the player's finger during drag
           if (_draggingPiece != null && _dragGlobalPos != null)
             _buildFloatingDraggedPiece(),
+
+          // Full-screen nuclear explosion overlay in Mode Ledakan
+          if (_nukePlaying)
+            Positioned.fill(
+              child: NuclearExplosionOverlay(
+                progress: _nukeController.value,
+                originNormalized: _nukeOrigin,
+              ),
+            ),
         ],
       ),
     );
@@ -601,6 +717,8 @@ class _ActiveCallout {
   final int id;
   final String text;
   final Color color;
+  final double baseY;
+  final double fontSize;
   double life = 1.0;
   double offsetY = 0.0;
 
@@ -608,6 +726,8 @@ class _ActiveCallout {
     required this.id,
     required this.text,
     required this.color,
+    this.baseY = -0.18,
+    this.fontSize = 27,
   });
 }
 
