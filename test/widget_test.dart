@@ -44,7 +44,7 @@ void main() {
   test('Classic mode awards +10 diamonds at 10,000-point milestone', () {
     final engine = GameEngine();
     engine.resetClassic();
-    engine.score = 9998;
+    engine.score = 9997;
     final dotShape = kBlockShapes.firstWhere((s) => s.id == 'dot');
     engine.tray[0] = TrayPiece(instanceId: 99, shape: dotShape, colorIndex: 0);
     final result = engine.placePiece(engine.tray[0], 0, 0, 0);

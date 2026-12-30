@@ -306,17 +306,26 @@ class GameEngine {
     }
 
     final clearedCount = fullRows.length + fullCols.length;
-    int points = piece.shape.cellCount * 2;
+    int points = piece.shape.cellCount * 3;
     if (clearedCount > 0) {
       combo += 1;
       movesWithoutClear = 0;
       linesClearedInRun += clearedCount;
-      final lineBase = clearedCount * 10 * clearedCount;
-      final comboBonus = (combo - 1) * 15 * clearedCount;
+      // Balanced Block Blast-style scoring: rewarding multi-lines & combos without exploding too fast.
+      final multiLineBonus = clearedCount >= 2 ? clearedCount * 25 : 0;
+      final lineBase = clearedCount * 40 + multiLineBonus;
+      final comboBonus = (combo - 1) * 45 * clearedCount;
       points += lineBase + comboBonus;
+
+      // Signature All-Clear bonus if the entire 8x8 board is emptied.
+      final boardEmpty = board.every((row) => row.every((cell) => cell == null));
+      if (boardEmpty) {
+        points += 300;
+      }
     } else {
       movesWithoutClear += 1;
-      if (movesWithoutClear >= 3) {
+      // Give the player a full 3-piece tray grace window before resetting combo.
+      if (movesWithoutClear >= 4) {
         combo = 0;
       }
     }
@@ -419,7 +428,22 @@ class GameEngine {
     }
   }
 
-  /// Generates 3 new tray pieces, biasing at least 1 piece to fit the current board.
+  bool _canShapeClearAnyLine(BlockShape shape) {
+    final dummy = TrayPiece(instanceId: -1, shape: shape, colorIndex: 0);
+    for (int r = 0; r <= boardSize - shape.rows; r++) {
+      for (int c = 0; c <= boardSize - shape.cols; c++) {
+        final preview = computePreview(dummy, r, c);
+        if (preview.canPlace &&
+            (preview.previewClearRows.isNotEmpty ||
+                preview.previewClearCols.isNotEmpty)) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  /// Generates 3 new tray pieces, balancing fun Block Blast combo opportunities with real challenge.
   void _spawnTray() {
     final totalWeight = kBlockShapes.fold<int>(0, (sum, s) => sum + s.weight);
     BlockShape pickWeighted() {
@@ -431,12 +455,31 @@ class GameEngine {
       return kBlockShapes.first;
     }
 
+    int occupied = 0;
+    for (final row in board) {
+      for (final cell in row) {
+        if (cell != null) occupied++;
+      }
+    }
+    final isCrowded = occupied >= 38; // ~60% full
+
     final waveColor = _random.nextInt(kBlockColors.length);
     final newTray = <TrayPiece>[];
 
     for (int i = 0; i < 3; i++) {
       BlockShape shape = pickWeighted();
-      if (i == 0 && !canShapeFitAnywhere(shape)) {
+
+      // Slot 0: 60% chance to offer a shape that can clear a line (if one exists)
+      // to make combos feel rewarding like Block Blast without guaranteeing every clear.
+      if (i == 0 && occupied >= 10 && _random.nextDouble() < 0.60) {
+        final clearingShapes = kBlockShapes.where(_canShapeClearAnyLine).toList();
+        if (clearingShapes.isNotEmpty) {
+          shape = clearingShapes[_random.nextInt(clearingShapes.length)];
+        }
+      }
+
+      // Ensure at least one reasonably fittable piece on slot 0 (or slot 1 when crowded).
+      if ((i == 0 || (i == 1 && isCrowded)) && !canShapeFitAnywhere(shape)) {
         final fittable = kBlockShapes.where(canShapeFitAnywhere).toList();
         if (fittable.isNotEmpty) {
           fittable.sort((a, b) => a.cellCount.compareTo(b.cellCount));
@@ -444,6 +487,7 @@ class GameEngine {
           shape = pool[_random.nextInt(pool.length)];
         }
       }
+
       final colorIdx = (i == 1 && _random.nextBool())
           ? (waveColor + 2) % kBlockColors.length
           : waveColor;

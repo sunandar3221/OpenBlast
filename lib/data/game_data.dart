@@ -466,7 +466,7 @@ final List<LevelConfig> kAdventureLevels = List.generate(kTotalAdventureLevels, 
                   ? 'Master'
                   : 'Legenda';
 
-  final targetScore = 180 + (level - 1) * 55;
+  final targetScore = 320 + (level - 1) * 85;
   final targetLines = 3 + ((level - 1) ~/ 6);
 
   // Build deterministic starting blocks so each level feels distinct.
